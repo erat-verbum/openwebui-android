@@ -1,0 +1,22 @@
+# Changelog
+
+## 1.0.0
+
+First public GitHub release.
+
+- Native setup, compatibility check, email/password + MFA sign-in with persistent
+  renewable sessions, browser sign-in fallback, and sign-out that revokes the server
+  session and clears local data.
+- Full Open WebUI chat UI in a WebView with authenticated Tether bridge, media/file
+  loading, downloads, file chooser, camera/microphone permissions, external links,
+  and Android back navigation.
+- Android share target for text, links, images, PDFs and documents plus Process Text:
+  Explain starts a native background chat with attachments; Ask prefills the normal
+  composer (or asks a question with an attachment).
+- Reply notifications: pending-reply foreground watcher with Socket.IO and polling
+  safety net, waiting notice, reply-ready/failure notifications, tap-to-open,
+  notifications toggle and Android 13+ permission handling, 30-minute timeout.
+- Settings for server, notifications, sign-out, and app version.
+- Encrypted token storage, local-network-only HTTP warning, and no analytics.
+- Offline unit/Robolectric tests and opt-in live end-to-end tests with a reproducible
+  local Docker Open WebUI 0.14.3 harness.

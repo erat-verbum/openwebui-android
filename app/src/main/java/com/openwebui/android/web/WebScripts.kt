@@ -1,0 +1,790 @@
+package com.openwebui.android.web
+
+import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
+
+const val NATIVE_BRIDGE_NAME = "__owuiNative"
+
+/**
+ * JavaScript injected into the WebView. Every function returns a self-contained script that can be
+ * injected with `WebViewCompat.addDocumentStartJavaScript` or `evaluateJavascript`.
+ */
+object WebScripts {
+    private val BRAND_SUFFIX_REGEX =
+        Regex("""\s*(?:/|\||-|–|—)\s*Open\s*WebUI\s*${'$'}""", RegexOption.IGNORE_CASE)
+    private val BRAND_ONLY_REGEX =
+        Regex("""^Open\s*WebUI${'$'}""", RegexOption.IGNORE_CASE)
+
+    /** Removes the trailing Open WebUI site-name suffix from a document/page title. */
+    internal fun cleanChatTitle(rawTitle: String?): String {
+        val trimmed = rawTitle?.trim().orEmpty()
+        if (trimmed.isEmpty()) return ""
+        val stripped = trimmed.replace(BRAND_SUFFIX_REGEX, "").trim()
+        if (BRAND_ONLY_REGEX.matches(stripped)) return ""
+        return stripped
+    }
+
+    private fun basePathGuardScript(basePath: String): String {
+        val normalized = normalizeScriptBasePath(basePath)
+        val literal = jsStringLiteral(normalized)
+        return """
+  var __OWUI_BASE_PATH = $literal;
+  function __owuiIsUnderBasePath() {
+    try {
+      if (__OWUI_BASE_PATH === '/') return true;
+      var base = __OWUI_BASE_PATH.charAt(__OWUI_BASE_PATH.length - 1) === '/'
+        ? __OWUI_BASE_PATH
+        : __OWUI_BASE_PATH + '/';
+      var path = String(window.location.pathname || '');
+      return path === base.slice(0, -1) || path.indexOf(base) === 0;
+    } catch (e) {
+      return false;
+    }
+  }
+  if (!__owuiIsUnderBasePath()) return;
+""".trimIndent()
+    }
+
+    internal fun normalizeScriptBasePath(basePath: String?): String {
+        val trimmed = basePath?.trim().orEmpty()
+        if (trimmed.isEmpty() || trimmed == "/") return "/"
+        val withLeading = if (trimmed.startsWith("/")) trimmed else "/$trimmed"
+        return if (withLeading.endsWith("/")) withLeading else "$withLeading/"
+    }
+
+    /**
+     * Defines `window.tether` at document start, before Open WebUI's own scripts run (D4).
+     *
+     * Requests go through the WebKit `WebMessageListener` object injected as `window.__owuiNative`
+     * via `postMessage`, and replies arrive on the object's `message` event. If the object is not
+     * injected (old WebView without `WEB_MESSAGE_LISTENER`), no tether is installed so the page
+     * falls back to its normal login instead of receiving a token bridge. On subpath deployments
+     * the shim refuses to install outside [basePath].
+     */
+    fun tetherShim(basePath: String = "/"): String = """
+(function () {
+${basePathGuardScript(basePath)}
+  if (window.__owuiTetherShimInstalled) return;
+  if (window.tether && window.tether.version === 1) return;
+  var native = window.__owuiNative;
+  if (!native || typeof native.postMessage !== 'function') return;
+  window.__owuiTetherShimInstalled = true;
+
+  var tokenListeners = [];
+  var eventListeners = [];
+  var pending = {};
+  var nextId = 1;
+  var listenerInstalled = false;
+
+  function handleReply(event) {
+    try {
+      var data = event && event.data;
+      if (typeof data !== 'string') return;
+      var reply = JSON.parse(data);
+      if (!reply || typeof reply !== 'object') return;
+      var id = reply.id;
+      if (id === null || id === undefined) return;
+      var entry = pending[id];
+      if (!entry) return;
+      delete pending[id];
+      if (reply.ok === true) {
+        entry.resolve(reply.result === undefined ? null : reply.result);
+      } else {
+        var message = typeof reply.error === 'string' && reply.error ? reply.error : 'unavailable';
+        entry.reject(new Error(message));
+      }
+    } catch (e) {}
+  }
+
+  function installReplyListener() {
+    if (listenerInstalled) return;
+    listenerInstalled = true;
+    try {
+      if (typeof native.addEventListener === 'function') {
+        native.addEventListener('message', handleReply);
+      } else {
+        native.onmessage = handleReply;
+      }
+    } catch (e) {}
+  }
+
+  function parseAccess(raw) {
+    if (raw === null || raw === undefined) return null;
+    if (typeof raw === 'object') {
+      if (typeof raw.token !== 'string' || raw.token.length === 0) return null;
+      return {
+        token: raw.token,
+        expiresAt: typeof raw.expiresAt === 'number' && isFinite(raw.expiresAt) ? raw.expiresAt : null
+      };
+    }
+    if (typeof raw !== 'string') return null;
+    var trimmed = raw.trim();
+    if (!trimmed || trimmed === 'null') return null;
+    if (trimmed.charAt(0) === '{') {
+      try {
+        return parseAccess(JSON.parse(trimmed));
+      } catch (e) {
+        return null;
+      }
+    }
+    return { token: trimmed, expiresAt: null };
+  }
+
+  function request(method, args) {
+    installReplyListener();
+    return new Promise(function (resolve, reject) {
+      var id = nextId++;
+      pending[id] = { resolve: resolve, reject: reject };
+      try {
+        native.postMessage(JSON.stringify({ id: id, method: method, args: args || [] }));
+      } catch (e) {
+        delete pending[id];
+        reject(new Error('unavailable'));
+      }
+    });
+  }
+
+  function fireAndForget(method, args) {
+    try {
+      native.postMessage(JSON.stringify({ method: method, args: args || [] }));
+    } catch (e) {}
+  }
+
+  function subscribe(list, callback) {
+    if (typeof callback !== 'function') return function () {};
+    list.push(callback);
+    var active = true;
+    return function () {
+      if (!active) return;
+      active = false;
+      var index = list.indexOf(callback);
+      if (index >= 0) list.splice(index, 1);
+    };
+  }
+
+  window.tether = {
+    version: 1,
+    isFocused: function () {
+      try { return Promise.resolve(!!document.hasFocus()); } catch (e) { return Promise.resolve(false); }
+    },
+    focus: function () {
+      try { window.focus(); } catch (e) {}
+      return Promise.resolve();
+    },
+    onEvent: function (callback) {
+      return subscribe(eventListeners, callback);
+    },
+    signedIn: function (token) {
+      return Promise.resolve(parseAccess(token));
+    },
+    refresh: function (force) {
+      return request('refreshToken', [!!force]).then(function (result) {
+        return parseAccess(result);
+      });
+    },
+    signedOut: function () {
+      fireAndForget('webSignedOut', []);
+      return Promise.resolve();
+    },
+    onToken: function (callback) {
+      return subscribe(tokenListeners, callback);
+    }
+  };
+
+  window.__owuiDispatchToken = function (raw) {
+    var access = parseAccess(raw);
+    if (!access) return;
+    var listeners = tokenListeners.slice();
+    for (var i = 0; i < listeners.length; i++) {
+      try {
+        var result = listeners[i](access);
+        if (result && typeof result.catch === 'function') result.catch(function () {});
+      } catch (e) {}
+    }
+  };
+})();
+""".trimIndent()
+
+    /**
+     * Wraps `window.fetch` and history navigation to report chats whose reply has started to
+     * native for reply notifications (D8). Only successful POST responses to
+     * `/api/chat/completions` are considered; failed or aborted requests never track. The original
+     * Response is returned unchanged and only a JSON clone (when content-type is JSON) is read.
+     * For a new chat without a response chat id, a 60 second route watcher reports
+     * `onReplyStarted(chatId, title)` once the URL changes to `/c/<chatId>`.
+     */
+    fun replyTrackingHook(basePath: String = "/"): String = """
+(function () {
+${basePathGuardScript(basePath)}
+  if (window.__owuiReplyHookInstalled) return;
+  window.__owuiReplyHookInstalled = true;
+
+  var WATCH_LIMIT_MS = 60000;
+  var NEW_CHAT_PATH = /(?:^|\/)c\/([^\/?#]+)\/?${'$'}/;
+  var BRAND_SLASH = /\s*\/\s*Open\s*WebUI\s*${'$'}/i;
+  var BRAND_PIPE = /\s*\|\s*Open\s*WebUI\s*${'$'}/i;
+  var BRAND_DASH = /\s*[-–—]\s*Open\s*WebUI\s*${'$'}/i;
+  var BRAND_ONLY = /^Open\s*WebUI${'$'}/i;
+
+  var armed = false;
+  var armedPath = '';
+  var armedAt = 0;
+  var watchTimer = null;
+  var watchExpiry = null;
+
+  function callNative(method, args) {
+    try {
+      var native = window.__owuiNative;
+      if (native && typeof native.postMessage === 'function') {
+        native.postMessage(JSON.stringify({ method: method, args: args || [] }));
+      }
+    } catch (e) {}
+  }
+
+  function chatIdFromPath(pathname) {
+    try {
+      var match = NEW_CHAT_PATH.exec(String(pathname || ''));
+      if (!match) return '';
+      var id = decodeURIComponent(match[1]);
+      return id && id !== 'new' ? id : '';
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function cleanTitle() {
+    try {
+      var title = String(document.title || '').trim();
+      title = title
+        .replace(BRAND_SLASH, '')
+        .replace(BRAND_PIPE, '')
+        .replace(BRAND_DASH, '')
+        .trim();
+      if (BRAND_ONLY.test(title)) return '';
+      return title;
+    } catch (e) {
+      return '';
+    }
+  }
+
+  function stopTimer() {
+    try {
+      if (watchTimer !== null) clearInterval(watchTimer);
+    } catch (e) {}
+    watchTimer = null;
+    try {
+      if (watchExpiry !== null) clearTimeout(watchExpiry);
+    } catch (e) {}
+    watchExpiry = null;
+  }
+
+  function disarm() {
+    armed = false;
+    stopTimer();
+  }
+
+  function notifyRoute() {
+    if (!armed) return false;
+    try {
+      if (Date.now() - armedAt > WATCH_LIMIT_MS) {
+        disarm();
+        return false;
+      }
+      var id = chatIdFromPath(window.location.pathname);
+      if (!id) return false;
+      var baseId = chatIdFromPath(armedPath);
+      if (baseId && baseId === id) {
+        disarm();
+        return false;
+      }
+      disarm();
+      callNative('onReplyStarted', [id, cleanTitle()]);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function armNewChatWatcher() {
+    stopTimer();
+    armed = true;
+    armedPath = window.location.pathname;
+    armedAt = Date.now();
+    try {
+      watchTimer = setInterval(function () {
+        if (!armed) { stopTimer(); return; }
+        if (Date.now() - armedAt > WATCH_LIMIT_MS) { disarm(); return; }
+        notifyRoute();
+      }, 1000);
+      watchExpiry = setTimeout(function () {
+        disarm();
+      }, WATCH_LIMIT_MS);
+    } catch (e) {
+      disarm();
+    }
+  }
+
+  try {
+    var originalPushState = history.pushState;
+    if (typeof originalPushState === 'function') {
+      history.pushState = function () {
+        var result = originalPushState.apply(this, arguments);
+        try { notifyRoute(); } catch (e) {}
+        return result;
+      };
+    }
+    var originalReplaceState = history.replaceState;
+    if (typeof originalReplaceState === 'function') {
+      history.replaceState = function () {
+        var result = originalReplaceState.apply(this, arguments);
+        try { notifyRoute(); } catch (e) {}
+        return result;
+      };
+    }
+    window.addEventListener('popstate', function () {
+      try { notifyRoute(); } catch (e) {}
+    });
+    window.addEventListener('hashchange', function () {
+      try { notifyRoute(); } catch (e) {}
+    });
+  } catch (e) {}
+
+  function resolveUrl(input) {
+    try {
+      var raw = typeof input === 'string'
+        ? input
+        : (input && typeof input.url === 'string' ? input.url : String(input));
+      return new URL(raw, window.location.href);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function isChatCompletionPost(input, init) {
+    var url = resolveUrl(input);
+    if (!url || !url.pathname.endsWith('/api/chat/completions')) return false;
+    var method = (init && init.method)
+      ? init.method
+      : (input && typeof input === 'object' && input.method ? input.method : 'GET');
+    return String(method).toUpperCase() === 'POST';
+  }
+
+  function readRequestBody(input, init) {
+    try {
+      if (init && init.body !== undefined && init.body !== null) {
+        if (typeof init.body === 'string') return Promise.resolve(init.body);
+        if (typeof init.body.text === 'function') return Promise.resolve(init.body.text());
+        if (typeof URLSearchParams !== 'undefined' && init.body instanceof URLSearchParams) {
+          return Promise.resolve(init.body.toString());
+        }
+        return Promise.resolve(String(init.body));
+      }
+      if (input && typeof input === 'object' && typeof input.clone === 'function') {
+        return input.clone().text();
+      }
+    } catch (e) {}
+    return Promise.resolve(null);
+  }
+
+  function parseRequestInfo(text) {
+    try {
+      if (typeof text !== 'string' || !text) return null;
+      var body = JSON.parse(text);
+      if (!body || typeof body !== 'object') return null;
+      var chatId = typeof body.chat_id === 'string' ? body.chat_id.trim() : '';
+      var isNewChat = !chatId && (body.parent_id === null || body.parent_id === undefined);
+      return { chatId: chatId, isNewChat: isNewChat };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function readResponseChatId(res) {
+    try {
+      var headers = res && res.headers;
+      if (headers && typeof headers.get === 'function') {
+        var headerId = headers.get('x-chat-id');
+        if (typeof headerId === 'string' && headerId.trim()) {
+          return Promise.resolve(headerId.trim());
+        }
+        var contentType = headers.get('content-type') || '';
+        if (String(contentType).toLowerCase().indexOf('json') < 0) {
+          return Promise.resolve('');
+        }
+      }
+      if (!res || typeof res.clone !== 'function') return Promise.resolve('');
+      var clone = res.clone();
+      if (!clone || typeof clone.json !== 'function') return Promise.resolve('');
+      return clone.json().then(function (data) {
+        return data && typeof data === 'object' && typeof data.chat_id === 'string'
+          ? data.chat_id.trim()
+          : '';
+      }).catch(function () { return ''; });
+    } catch (e) {
+      return Promise.resolve('');
+    }
+  }
+
+  function handleChatResponse(res, bodyPromise) {
+    try {
+      if (!res || !res.ok) return;
+      var requestInfoPromise = Promise.resolve(bodyPromise)
+        .then(parseRequestInfo)
+        .catch(function () { return null; });
+      var responseChatIdPromise = readResponseChatId(res);
+      Promise.all([requestInfoPromise, responseChatIdPromise]).then(function (values) {
+        try {
+          var req = values[0];
+          var responseChatId = values[1];
+          var chatId = responseChatId || (req && req.chatId) || '';
+          if (chatId) {
+            callNative('onReplyStarted', [chatId, cleanTitle()]);
+            return;
+          }
+          if (req && req.isNewChat) {
+            armNewChatWatcher();
+          }
+        } catch (e) {}
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  try {
+    var originalFetch = window.fetch;
+    if (typeof originalFetch === 'function') {
+      window.fetch = function (input, init) {
+        var chatRequest = false;
+        var bodyPromise = null;
+        try {
+          if (isChatCompletionPost(input, init)) {
+            chatRequest = true;
+            bodyPromise = readRequestBody(input, init);
+          }
+        } catch (e) {}
+        var promise = originalFetch.apply(this, arguments);
+        if (!chatRequest) return promise;
+        return promise.then(function (res) {
+          try { handleChatResponse(res, bodyPromise); } catch (e) {}
+          return res;
+        }, function (err) {
+          throw err;
+        });
+      };
+    }
+  } catch (e) {}
+
+  window.__owuiNotifyRoute = function () {
+    try { return notifyRoute(); } catch (e) { return false; }
+  };
+})();
+""".trimIndent()
+
+    /**
+     * Intercepts `blob:`/`data:` downloads triggered by `<a download>` clicks (including
+     * FileSaver-style programmatic clicks and detached anchors) and forwards the bytes to native
+     * `saveDownload`. Ordinary links and non-object URLs are left untouched.
+     */
+    fun downloadHook(basePath: String = "/"): String = """
+(function () {
+${basePathGuardScript(basePath)}
+  if (window.__owuiDownloadHookInstalled) return;
+  window.__owuiDownloadHookInstalled = true;
+
+  var MAX_DOWNLOAD_BYTES = 52428800;
+  var objectBlobs = {};
+
+  function callNative(method, args) {
+    try {
+      var native = window.__owuiNative;
+      if (native && typeof native.postMessage === 'function') {
+        native.postMessage(JSON.stringify({ method: method, args: args || [] }));
+      }
+    } catch (e) {}
+  }
+
+  function isObjectUrl(href) {
+    return typeof href === 'string' &&
+      (href.indexOf('blob:') === 0 || href.indexOf('data:') === 0);
+  }
+
+  function sanitizeFilename(raw) {
+    var name = String(raw === null || raw === undefined ? '' : raw).trim();
+    try { name = decodeURIComponent(name); } catch (e) {}
+    name = name.replace(/^.*[\\\/]/, '');
+    name = name.replace(/[\u0000-\u001f\u007f<>:"|?*]/g, '_');
+    name = name.trim();
+    while (name.length > 0 && (name.charAt(name.length - 1) === '.' || name.charAt(name.length - 1) === ' ')) {
+      name = name.slice(0, -1);
+    }
+    if (!name || name === '.' || name === '..') name = 'download';
+    if (name.length > 128) name = name.slice(0, 128);
+    return name;
+  }
+
+  function toBase64(buffer) {
+    var bytes = new Uint8Array(buffer);
+    var binary = '';
+    var chunk = 0x8000;
+    for (var i = 0; i < bytes.length; i += chunk) {
+      var end = Math.min(bytes.length, i + chunk);
+      var part = '';
+      for (var j = i; j < end; j++) part += String.fromCharCode(bytes[j]);
+      binary += part;
+    }
+    return btoa(binary);
+  }
+
+  function sendBlob(blob, filename) {
+    try {
+      if (!blob) return;
+      if (typeof blob.size === 'number' && blob.size > MAX_DOWNLOAD_BYTES) return;
+      var mime = typeof blob.type === 'string' && blob.type
+        ? blob.type
+        : 'application/octet-stream';
+      var onBuffer = function (buffer) {
+        try {
+          callNative('saveDownload', [sanitizeFilename(filename), mime, toBase64(buffer)]);
+        } catch (e) {}
+      };
+      if (typeof blob.arrayBuffer === 'function') {
+        blob.arrayBuffer().then(onBuffer).catch(function () {});
+        return;
+      }
+      var reader = new FileReader();
+      reader.onload = function () { onBuffer(reader.result); };
+      reader.onerror = function () {};
+      reader.readAsArrayBuffer(blob);
+    } catch (e) {}
+  }
+
+  function readDataUrl(href, filename) {
+    try {
+      var comma = href.indexOf(',');
+      if (comma < 0) return;
+      var meta = href.slice(5, comma);
+      var isBase64 = /;base64/i.test(meta);
+      var payload = href.slice(comma + 1);
+      var bytes;
+      if (isBase64) {
+        var raw = atob(payload);
+        bytes = new Uint8Array(raw.length);
+        for (var i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i) & 0xff;
+      } else {
+        var text = decodeURIComponent(payload);
+        if (typeof TextEncoder !== 'undefined') {
+          bytes = new TextEncoder().encode(text);
+        } else {
+          bytes = new Uint8Array(text.length);
+          for (var j = 0; j < text.length; j++) bytes[j] = text.charCodeAt(j) & 0xff;
+        }
+      }
+      var mime = meta.split(';')[0] || 'text/plain';
+      sendBlob(new Blob([bytes], { type: mime }), filename);
+    } catch (e) {}
+  }
+
+  function readBlobUrl(href, filename) {
+    var stored = objectBlobs[href];
+    if (stored) {
+      sendBlob(stored, filename);
+      return;
+    }
+    if (href.indexOf('data:') === 0) {
+      readDataUrl(href, filename);
+      return;
+    }
+    try {
+      fetch(href).then(function (res) { return res.blob(); }).then(function (blob) {
+        sendBlob(blob, filename);
+      }).catch(function () {});
+    } catch (e) {}
+  }
+
+  function anchorDownloadInfo(anchor) {
+    try {
+      if (!anchor || String(anchor.tagName || '').toUpperCase() !== 'A') return null;
+      if (typeof anchor.hasAttribute === 'function' && !anchor.hasAttribute('download')) {
+        return null;
+      }
+      var rawHref = typeof anchor.getAttribute === 'function' ? anchor.getAttribute('href') : '';
+      var href = anchor.href || rawHref || '';
+      if (!isObjectUrl(href)) return null;
+      var name = '';
+      if (typeof anchor.getAttribute === 'function') {
+        name = anchor.getAttribute('download') || '';
+      }
+      if (!name && typeof anchor.download === 'string') name = anchor.download;
+      if (!name) name = 'download';
+      return { href: href, filename: name };
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function handleAnchor(anchor, event) {
+    var info = anchorDownloadInfo(anchor);
+    if (!info) return false;
+    if (event) {
+      try { event.preventDefault(); } catch (e) {}
+      try { event.stopPropagation(); } catch (e) {}
+      try {
+        if (typeof event.stopImmediatePropagation === 'function') event.stopImmediatePropagation();
+      } catch (e) {}
+    }
+    readBlobUrl(info.href, info.filename);
+    return true;
+  }
+
+  try {
+    if (window.URL && typeof URL.createObjectURL === 'function') {
+      var originalCreate = URL.createObjectURL.bind(URL);
+      var originalRevoke = typeof URL.revokeObjectURL === 'function'
+        ? URL.revokeObjectURL.bind(URL)
+        : null;
+      URL.createObjectURL = function (obj) {
+        var url = originalCreate(obj);
+        try {
+          if (obj && typeof Blob !== 'undefined' && obj instanceof Blob) objectBlobs[url] = obj;
+        } catch (e) {}
+        return url;
+      };
+      if (originalRevoke) {
+        URL.revokeObjectURL = function (url) {
+          try { originalRevoke(url); } catch (e) {}
+          try {
+            setTimeout(function () { delete objectBlobs[url]; }, 60000);
+          } catch (e) {}
+        };
+      }
+    }
+  } catch (e) {}
+
+  try {
+    document.addEventListener('click', function (event) {
+      try {
+        var node = event && event.target;
+        var anchor = null;
+        while (node && node !== document) {
+          if (String(node.tagName || '').toUpperCase() === 'A') {
+            anchor = node;
+            break;
+          }
+          node = node.parentNode;
+        }
+        if (anchor && anchorDownloadInfo(anchor)) handleAnchor(anchor, event);
+      } catch (e) {}
+    }, true);
+  } catch (e) {}
+
+  try {
+    var proto = window.HTMLAnchorElement ? HTMLAnchorElement.prototype : null;
+    if (proto && typeof proto.click === 'function') {
+      var originalClick = proto.click;
+      proto.click = function () {
+        try { if (handleAnchor(this, null)) return; } catch (e) {}
+        return originalClick.apply(this, arguments);
+      };
+    }
+    if (proto && typeof proto.dispatchEvent === 'function') {
+      var originalDispatch = proto.dispatchEvent;
+      proto.dispatchEvent = function (event) {
+        try {
+          if (event && String(event.type || '').toLowerCase() === 'click' &&
+              handleAnchor(this, event)) {
+            return false;
+          }
+        } catch (e) {}
+        return originalDispatch.apply(this, arguments);
+      };
+    }
+  } catch (e) {}
+})();
+""".trimIndent()
+
+    /** Scripts that must run before page scripts: tether shim, reply tracking, download hook. */
+    fun documentStartScript(basePath: String = "/"): String =
+        tetherShim(basePath) + "\n" + replyTrackingHook(basePath) + "\n" + downloadHook(basePath)
+
+    /**
+     * Prefills the Open WebUI composer through its same-origin `input:prompt` message (D7).
+     * Retries for up to ~15 seconds while the chat input is not mounted yet, then focuses the
+     * message input and places the cursor at the end.
+     */
+    fun prefillComposerScript(text: String): String {
+        val literal = jsStringLiteral(text)
+        return """
+(function () {
+  var text = $literal;
+  var deadline = Date.now() + 15000;
+  function findInput() {
+    var input = document.getElementById('chat-input');
+    if (input) return input;
+    try {
+      var candidates = document.querySelectorAll('textarea, [contenteditable="true"]');
+      if (candidates && candidates.length > 0) return candidates[candidates.length - 1];
+    } catch (e) {}
+    return null;
+  }
+  function focusInput(input) {
+    if (!input) return false;
+    try {
+      input.focus();
+      if (typeof input.setSelectionRange === 'function') {
+        var length = typeof input.value === 'string' ? input.value.length : 0;
+        input.setSelectionRange(length, length);
+      } else if (input.isContentEditable || input.getAttribute('contenteditable') === 'true') {
+        var range = document.createRange();
+        range.selectNodeContents(input);
+        range.collapse(false);
+        var selection = window.getSelection();
+        if (selection) {
+          selection.removeAllRanges();
+          selection.addRange(range);
+        }
+      }
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  function attempt() {
+    var input = findInput();
+    if (input) {
+      try {
+        window.postMessage({ type: 'input:prompt', text: text }, window.location.origin);
+      } catch (e) {}
+      focusInput(input);
+      setTimeout(function () { focusInput(findInput()); }, 100);
+      return;
+    }
+    if (Date.now() < deadline) setTimeout(attempt, 250);
+  }
+  attempt();
+})();
+""".trimIndent()
+    }
+
+    /** Asks the page-side route watcher to check for a newly created chat. */
+    fun notifyRouteScript(): String =
+        "(function(){try{if(window.__owuiNotifyRoute)window.__owuiNotifyRoute();}catch(e){}})();"
+
+    /**
+     * Encodes [value] as a JS string literal via JSON, plus escaping of HTML-significant and
+     * line-separator characters so the script cannot break out of a script context.
+     */
+    fun jsStringLiteral(value: String): String {
+        val json = Json.encodeToString(String.serializer(), value)
+        return buildString(json.length + 16) {
+            for (ch in json) {
+                when (ch) {
+                    '<' -> append("\\u003c")
+                    '>' -> append("\\u003e")
+                    '&' -> append("\\u0026")
+                    '\u2028' -> append("\\u2028")
+                    '\u2029' -> append("\\u2029")
+                    else -> append(ch)
+                }
+            }
+        }
+    }
+}

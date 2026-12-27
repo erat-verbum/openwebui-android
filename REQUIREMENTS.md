@@ -1,0 +1,67 @@
+# Requirements
+
+**App:** an Android wrapper around a self-hosted Open WebUI instance. It adds the two things a phone browser cannot do well: a notification when a reply is ready, and a share-menu shortcut for asking about content from other apps.
+
+**First release:** Android 10+ · one server and one account at a time · email + password sign-in · Open WebUI v0.14.x.
+
+## Goals
+
+- Keep the full Open WebUI chat experience in a phone app.
+- Tell me when a reply finishes after I leave the app.
+- Let me share text, links, images, or files into a new chat in one tap ("Explain") or with my own question ("Ask").
+- Sign in once and stay signed in.
+- No changes required to the Open WebUI server.
+
+## Functional requirements
+
+### Setup and account
+
+- **R1 — Server setup.** On first launch, ask for the Open WebUI server address. Check that it is reachable and show its version. Allow changing it later in Settings.
+- **R2 — Sign in once.** Sign in with the Open WebUI email and password (including an MFA code step when the server asks). Stay signed in across restarts; refresh the session automatically. The user is not asked for credentials again unless the session is revoked or expires. MFA enrollment or admin recovery is finished through browser sign-in. If the server is not a supported v0.14.x version, still open its web UI in the app with browser sign-in and disable app-specific sharing and notifications, explaining this in Settings.
+- **R3 — Sign out.** A Settings action signs out on the server and clears tokens, WebView data, temporary caches, and local preferences except the server address and its version compatibility, even if the server is unreachable, slow, or the app is closed mid-sign-out. Changing the server does the same.
+
+### Chat
+
+- **R4 — Full chat UI.** Use Open WebUI's own web UI inside the app: models, streaming replies, reasoning, files, voice input, images, downloads, and every other Open WebUI feature work as they do in the browser.
+- **R5 — Phone-friendly navigation.** Android back moves through page/chat history before leaving the app. Links meant for other apps open in the browser. File picker, camera, and microphone prompts work.
+
+### Sharing from other apps
+
+- **R6 — Share target.** The app appears in Android's share sheet for text, links, images, and files (PDFs and documents), and in the text-selection "Process text" menu. One shared item per action in v1.
+- **R7 — Mode chooser.** After sharing, show a small sheet with **Explain** and **Ask**. The user can cancel. The sheet shows the shared content preview, including an attachment's name and size when available.
+- **R8 — Explain.** One tap starts a new chat containing the shared content and an "explain this" prompt, then opens the chat so the user sees the reply arrive. Images and files are attached to the message; no typing is needed. If the app was backgrounded while the chat was being created, the chat is still saved and the reply notification (when enabled) can open it.
+- **R9 — Ask.** Opens a new chat with the shared content staged as context and the cursor in the message box, so the user writes and sends their own question in the normal Open WebUI composer. Where an image or file cannot be staged in the composer, show a short question box instead and send the question with the item attached.
+- **R10 — Model choice.** The app has no model setting. A chat started by Explain or Ask uses the same single model Open WebUI would pick for a fresh chat: the user's model preference in Open WebUI if one is set, otherwise the server's default model, otherwise the first available model. If a preference resolves to multiple models, the first is used; a model selected only inside a browser tab (not saved as the preference) is not mirrored. The user can change the model in the chat as usual.
+- **R11 — Normal chat afterwards.** Shared chats are saved in the user's Open WebUI history and open normally in the web UI on any device, where the conversation continues.
+
+### Notifications
+
+- **R12 — Reply ready.** For a chat started in the app (typed or shared), if a reply is still generating when the user leaves the app, post a notification when the reply finishes: chat title and a short preview of the reply. A failed reply shows a short failure message instead. Intermediate "more is coming" completion states are not treated as the final reply.
+- **R13 — Tap to open.** Tapping the notification opens that chat and clears the notification. No reply-ready notification is posted while the app is in the foreground.
+- **R14 — Waiting notice.** While a reply is pending and the watcher is running, a low-key persistent notification says the app is waiting for the reply. Android requires this notice while the background watcher runs, so it can also be visible if the app is open.
+- **R15 — Control.** Notifications can be switched off in Settings; switching them off stops background reply watching and clears pending waits. On Android 13+, notification permission is requested when notifications are first needed and enabled. If permission is denied, notifications are switched off and pending waits are cleared; if it was permanently denied or system notifications are disabled, Settings opens the system notification settings page. When notifications are allowed, the waiting notice is restored.
+- **R16 — Limits.** Notifications need the reply to still be pending while the app process is alive. Nothing is delivered if the user force-stops the app or Android kills it. A pending wait times out after 30 minutes.
+- **R17 — Settings screen.** Server address, notifications on/off, sign out, and app version.
+
+## Non-functional requirements
+
+- **N1 — Security and privacy.** Credentials and tokens are stored encrypted and never logged. HTTPS is the default; plain HTTP is allowed only after an explicit warning for a server on the local network. Public plain-HTTP addresses are rejected without sending a request. No analytics. Shared content is read only from Android `content://` URIs. The WebView bridge is scoped to the configured server origin and base path.
+- **N2 — Battery.** Background work runs only while replies are pending and notifications are allowed. The WebView pauses while backgrounded.
+- **N3 — Reachability.** Buttons and touch targets follow standard Android accessibility expectations (labels for screen readers, comfortable touch sizes).
+- **N4 — Server untouched.** Work with a stock Open WebUI v0.14.x server; no plugins, webhooks, or configuration changes.
+
+## Out of scope for v1
+
+- iOS.
+- Multiple servers or accounts.
+- Push notifications after the app is killed or swiped away.
+- Multiple items in one share.
+- Self-signed server certificates.
+- Sharing into an existing chat.
+- Per-chat notification settings.
+
+## Assumptions
+
+- The server runs Open WebUI v0.14.x with bearer sessions and WebSocket support enabled (both are defaults).
+- Accounts may use MFA; sign-in handles it.
+- "Reply finished" means Open WebUI finished generating the reply on the server, even if the app was in the background.

@@ -1,0 +1,198 @@
+package com.openwebui.android.web
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WebScriptsTest {
+    @Test
+    fun tetherShimUsesAsyncWebMessageBridge() {
+        val script = WebScripts.tetherShim()
+        assertTrue(script.contains("window.tether"))
+        assertTrue(script.contains("version: 1"))
+        assertTrue(script.contains("isFocused"))
+        assertTrue(script.contains("focus"))
+        assertTrue(script.contains("onEvent"))
+        assertTrue(script.contains("onToken"))
+        assertTrue(script.contains("signedIn"))
+        assertTrue(script.contains("signedOut"))
+        assertTrue(script.contains("refresh"))
+        assertTrue(script.contains("window.__owuiNative"))
+        assertTrue(script.contains("typeof native.postMessage !== 'function'"))
+        assertTrue(script.contains("native.addEventListener('message', handleReply)"))
+        assertTrue(script.contains("native.onmessage = handleReply"))
+        assertTrue(
+            script.contains(
+                "native.postMessage(JSON.stringify({ id: id, method: method, args: args || [] }))",
+            ),
+        )
+        assertTrue(script.contains("request('refreshToken', [!!force])"))
+        assertTrue(script.contains("reply.ok === true"))
+        assertTrue(script.contains("entry.reject(new Error(message))"))
+        assertTrue(script.contains("fireAndForget('webSignedOut', [])"))
+        assertTrue(script.contains("__owuiDispatchToken"))
+        assertTrue(script.contains("Promise"))
+        assertTrue(script.contains("window.__owuiTetherShimInstalled"))
+        assertFalse(script.contains("refreshToken(!!force)"))
+    }
+
+    @Test
+    fun replyTrackingHookTracksOnlySuccessfulResponsesAndStripsBrandSuffix() {
+        val script = WebScripts.replyTrackingHook()
+        assertTrue(script.contains("/api/chat/completions"))
+        assertTrue(script.contains("window.fetch"))
+        assertTrue(script.contains("originalFetch.apply(this, arguments)"))
+        assertTrue(script.contains("if (!res || !res.ok) return;"))
+        assertTrue(script.contains("res.clone()"))
+        assertTrue(script.contains("clone.json()"))
+        assertTrue(script.contains("parent_id"))
+        assertTrue(script.contains("history.pushState"))
+        assertTrue(script.contains("history.replaceState"))
+        assertTrue(script.contains("popstate"))
+        assertTrue(script.contains("setInterval"))
+        assertTrue(script.contains("clearInterval"))
+        assertTrue(script.contains("clearTimeout"))
+        assertTrue(script.contains("60000"))
+        assertTrue(script.contains("onReplyStarted"))
+        assertTrue(script.contains("window.__owuiNotifyRoute"))
+        assertTrue(script.contains("document.title"))
+        assertTrue(script.contains("BRAND_SLASH"))
+        assertTrue(script.contains("Open\\s*WebUI"))
+        assertTrue(script.contains(".replace(BRAND_SLASH, '')"))
+        assertTrue(script.contains(".replace(BRAND_PIPE, '')"))
+        assertTrue(script.contains(".replace(BRAND_DASH, '')"))
+        assertTrue(script.contains("window.__owuiReplyHookInstalled"))
+        assertTrue(script.contains("window.__owuiNative"))
+        assertTrue(script.contains("throw err;"))
+        assertFalse(script.contains("onChatSend"))
+    }
+
+    @Test
+    fun documentStartScriptContainsBothHooks() {
+        val script = WebScripts.documentStartScript()
+        assertTrue(script.startsWith("(function ()"))
+        assertTrue(script.contains("__owuiTetherShimInstalled"))
+        assertTrue(script.contains("__owuiReplyHookInstalled"))
+        assertTrue(script.contains("__owuiDownloadHookInstalled"))
+        assertTrue(script.indexOf("__owuiTetherShimInstalled") < script.indexOf("__owuiReplyHookInstalled"))
+        assertTrue(script.indexOf("__owuiReplyHookInstalled") < script.indexOf("__owuiDownloadHookInstalled"))
+    }
+
+    @Test
+    fun tetherShimRefusesToInstallOutsideBasePath() {
+        val script = WebScripts.tetherShim("/openwebui")
+        assertTrue(script.contains("""var __OWUI_BASE_PATH = "/openwebui/";"""))
+        assertTrue(script.contains("__owuiIsUnderBasePath"))
+        assertTrue(script.contains("window.location.pathname"))
+        assertTrue(script.contains("if (!__owuiIsUnderBasePath()) return;"))
+        assertTrue(
+            script.indexOf("if (!__owuiIsUnderBasePath()) return;") <
+                script.indexOf("window.__owuiTetherShimInstalled = true"),
+        )
+    }
+
+    @Test
+    fun documentStartScriptPassesBasePathToAllHooks() {
+        val script = WebScripts.documentStartScript("/owui/")
+        assertEquals(3, Regex("""var __OWUI_BASE_PATH = "/owui/";""").findAll(script).count())
+
+        val rootScript = WebScripts.documentStartScript()
+        assertEquals(3, Regex("""var __OWUI_BASE_PATH = "/";""").findAll(rootScript).count())
+
+        assertEquals("/", WebScripts.normalizeScriptBasePath(""))
+        assertEquals("/", WebScripts.normalizeScriptBasePath(null))
+        assertEquals("/", WebScripts.normalizeScriptBasePath("/"))
+        assertEquals("/owui/", WebScripts.normalizeScriptBasePath("owui"))
+        assertEquals("/owui/", WebScripts.normalizeScriptBasePath("/owui"))
+        assertEquals("/owui/", WebScripts.normalizeScriptBasePath("/owui/"))
+    }
+
+    @Test
+    fun replyTrackingHookIsBasePathGated() {
+        val script = WebScripts.replyTrackingHook("/openwebui/")
+        assertTrue(script.contains("""var __OWUI_BASE_PATH = "/openwebui/";"""))
+        assertTrue(script.contains("if (!__owuiIsUnderBasePath()) return;"))
+        assertTrue(
+            script.indexOf("if (!__owuiIsUnderBasePath()) return;") <
+                script.indexOf("window.__owuiReplyHookInstalled = true"),
+        )
+    }
+
+    @Test
+    fun downloadHookInterceptsBlobAndDataAnchorDownloads() {
+        val script = WebScripts.downloadHook("/owui/")
+        assertTrue(script.contains("""var __OWUI_BASE_PATH = "/owui/";"""))
+        assertTrue(script.contains("if (!__owuiIsUnderBasePath()) return;"))
+        assertTrue(script.contains("__owuiDownloadHookInstalled"))
+        assertTrue(script.contains("'saveDownload'"))
+        assertTrue(script.contains("[sanitizeFilename(filename), mime, toBase64(buffer)]"))
+        assertTrue(script.contains("URL.createObjectURL"))
+        assertTrue(script.contains("URL.revokeObjectURL"))
+        assertTrue(script.contains("objectBlobs"))
+        assertTrue(script.contains("blob:"))
+        assertTrue(script.contains("data:"))
+        assertTrue(script.contains("HTMLAnchorElement"))
+        assertTrue(script.contains("hasAttribute('download')"))
+        assertTrue(script.contains("document.addEventListener('click'"))
+        assertTrue(script.contains("preventDefault()"))
+        assertTrue(script.contains("dispatchEvent"))
+        assertTrue(script.contains("sanitizeFilename"))
+        assertTrue(script.contains("btoa("))
+        assertTrue(script.contains("52428800"))
+        assertFalse(script.contains("javascript:"))
+    }
+
+    @Test
+    fun prefillScriptPostsSameOriginInputPromptAndFocusesComposer() {
+        val script = WebScripts.prefillComposerScript("explain this")
+        assertTrue(script.contains("type: 'input:prompt'"))
+        assertTrue(script.contains("window.postMessage"))
+        assertTrue(script.contains("window.location.origin"))
+        assertTrue(script.contains("chat-input"))
+        assertTrue(script.contains("getElementById"))
+        assertTrue(script.contains("""textarea, [contenteditable="true"]"""))
+        assertTrue(script.contains("input.focus()"))
+        assertTrue(script.contains("setSelectionRange"))
+        assertTrue(script.contains("createRange"))
+        assertTrue(script.contains("15000"))
+        assertTrue(script.contains("\"explain this\""))
+    }
+
+    @Test
+    fun jsStringLiteralEscapesQuotesNewlinesAndScriptTags() {
+        val text = "He said \"hi\"\n</script><script>alert('x')</script> & \\ \u2028\u2029"
+        val literal = WebScripts.jsStringLiteral(text)
+        assertFalse(literal.contains("</script>"))
+        assertFalse(literal.contains("<script>"))
+        assertFalse(literal.contains("\n"))
+        assertTrue(literal.contains("\\u003c"))
+        assertTrue(literal.contains("\\u2028"))
+        assertTrue(literal.contains("\\u2029"))
+        val decoded = JSONObject("{\"v\":" + literal + "}").getString("v")
+        assertEquals(text, decoded)
+
+        val script = WebScripts.prefillComposerScript(text)
+        assertFalse(script.contains("</script>"))
+        assertTrue(script.contains(literal))
+        val prefix = script.substringAfter("var text = ").substringBefore(";")
+        assertEquals(text, JSONObject("{\"v\":" + prefix + "}").getString("v"))
+    }
+
+    @Test
+    fun jsStringLiteralPreservesUnicodeAndQuotes() {
+        val text = "héllo 🚀 'single' `backtick` \${dollar} $"
+        val literal = WebScripts.jsStringLiteral(text)
+        assertEquals(text, JSONObject("{\"v\":" + literal + "}").getString("v"))
+        assertTrue(literal.startsWith("\""))
+        assertTrue(literal.endsWith("\""))
+    }
+
+    @Test
+    fun notifyRouteScriptCallsPageHookSafely() {
+        val script = WebScripts.notifyRouteScript()
+        assertTrue(script.contains("window.__owuiNotifyRoute"))
+        assertTrue(script.contains("try"))
+    }
+}
