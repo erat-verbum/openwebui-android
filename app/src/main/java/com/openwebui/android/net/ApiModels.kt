@@ -70,10 +70,17 @@ data class BackgroundTasksRequest(
  * enabled so `parent_id: null` is present: the server creates a new chat only when the key exists.
  */
 @Serializable
+data class ChatFeaturesRequest(
+    @SerialName("web_search") val webSearch: Boolean = false,
+)
+
+@Serializable
 data class ChatCompletionRequest(
     val model: String,
     /** Match the web UI: stream the provider response even for background runs. */
     val stream: Boolean = true,
+    /** Feature flags Open WebUI uses to add built-in tools (web search/fetch_url). */
+    val features: ChatFeaturesRequest? = null,
     @SerialName("parent_id") val parentId: String? = null,
     @SerialName("user_message") val userMessage: UserMessageRequest,
     /** Assistant placeholder message id. */
@@ -118,6 +125,13 @@ data class ModelInfoDetails(
 )
 
 @Serializable
+data class ModelCapabilities(
+    @SerialName("web_search") val webSearch: Boolean? = null,
+)
+
+@Serializable
 data class ModelMeta(
     val hidden: Boolean? = null,
+    val capabilities: ModelCapabilities? = null,
+    val defaultFeatureIds: List<String>? = null,
 )

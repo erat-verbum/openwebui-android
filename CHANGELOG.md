@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.2
+
+- Native share chats now mirror Open WebUI's fresh-chat Web Search default: when Web Search
+  is enabled by default for the chosen model (or set to Always) and the server does not require
+  Web Search confirmation, the chat request enables `features.web_search` so the model can use
+  Open WebUI's `search_web`/`fetch_url` tools for shared links. Links are still sent as text and
+  the app does not fetch pages itself.
+
 ## 1.6.1
 
 - Prevented Open WebUI's own in-page notification card from appearing while using the app.

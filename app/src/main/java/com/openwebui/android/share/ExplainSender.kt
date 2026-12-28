@@ -4,6 +4,7 @@ import com.openwebui.android.auth.TokenProvider
 import com.openwebui.android.net.ApiException
 import com.openwebui.android.net.BackgroundTasksRequest
 import com.openwebui.android.net.ChatCompletionRequest
+import com.openwebui.android.net.ChatFeaturesRequest
 import com.openwebui.android.net.ChatRunStarted
 import com.openwebui.android.net.FreshChatModelProvider
 import com.openwebui.android.net.OpenWebUiApi
@@ -81,7 +82,7 @@ class ExplainSender(
         }
         val prompts = if (mode is ExplainMode.Question) SharePrompts() else loadSharePrompts()
 
-        val model = modelProvider.resolve()
+        val selection = modelProvider.resolve()
             ?: return SendResult.Failure("No model is available on the server.")
 
         val fileItems = when (content) {
@@ -138,13 +139,14 @@ class ExplainSender(
         }
 
         val request = buildChatCompletionRequest(
-            model = model,
+            model = selection.model,
             content = messageContent,
             fileItems = fileItems,
             userMessageId = newId(),
             assistantMessageId = newId(),
             sessionId = newId(),
             timestamp = nowSeconds(),
+            webSearchEnabled = selection.webSearchByDefault,
         )
 
         val started = when (val result = startCompletion(request)) {
@@ -335,11 +337,13 @@ internal fun buildChatCompletionRequest(
     assistantMessageId: String,
     sessionId: String,
     timestamp: Long,
+    webSearchEnabled: Boolean = false,
 ): ChatCompletionRequest {
     val topLevelFiles = fileItems.filter { !isImageFileItem(it) }
     return ChatCompletionRequest(
         model = model,
         parentId = null,
+        features = if (webSearchEnabled) ChatFeaturesRequest(webSearch = true) else null,
         userMessage = UserMessageRequest(
             id = userMessageId,
             role = "user",

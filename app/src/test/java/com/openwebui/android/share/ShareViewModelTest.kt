@@ -6,6 +6,7 @@ import com.openwebui.android.net.ChatRunStarted
 import com.openwebui.android.net.ChatSnapshot
 import com.openwebui.android.net.FileProcessStatus
 import com.openwebui.android.net.FreshChatModelProvider
+import com.openwebui.android.net.FreshChatSelection
 import com.openwebui.android.net.OpenWebUiApi
 import com.openwebui.android.net.ServerCheckResult
 import com.openwebui.android.net.UploadedFile
@@ -120,7 +121,7 @@ class ShareViewModelTest {
     ) = ExplainSender(
         tokenProvider = FakeTokenProvider(),
         api = api,
-        modelProvider = FreshChatModelProvider { "model" },
+        modelProvider = FreshChatModelProvider { FreshChatSelection("model") },
         pendingTracker = FakeTracker(),
         replyWatchStarter = object : ReplyWatchStarter {
             override fun start() = Unit

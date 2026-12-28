@@ -8,6 +8,7 @@ import com.openwebui.android.net.ChatRunStarted
 import com.openwebui.android.net.ChatSnapshot
 import com.openwebui.android.net.FileProcessStatus
 import com.openwebui.android.net.FreshChatModelProvider
+import com.openwebui.android.net.FreshChatSelection
 import com.openwebui.android.net.OpenWebUiApi
 import com.openwebui.android.net.ServerCheckResult
 import com.openwebui.android.net.UploadedFile
@@ -56,6 +57,7 @@ class ExplainSenderTest {
         val (token, request) = f.api.startCalls.single()
         assertEquals("token-1", token)
         assertEquals("llama3", request.model)
+        assertNull(request.features)
         assertNull(request.parentId)
         assertEquals("user-id", request.userMessage.id)
         assertEquals("user", request.userMessage.role)
@@ -370,6 +372,36 @@ class ExplainSenderTest {
 
         assertEquals(2, f.resolveCount)
         assertEquals(listOf("model-a", "model-b"), f.api.startCalls.map { it.second.model })
+    }
+
+    @Test
+    fun `fresh-chat web search default enables the feature for link shares`() = runTest {
+        val f = Fixture(
+            webSearchByDefault = true,
+            ids = listOf("u1", "a1", "s1"),
+        )
+        val result = f.sender.send(
+            SharedContent.Text("https://example.com/article", isLink = true),
+            ExplainMode.Summarize,
+        )
+
+        assertEquals(SendResult.Success("chat-1"), result)
+        val request = f.api.startCalls.single().second
+        assertEquals(true, request.features?.webSearch)
+        val json = Json { encodeDefaults = true }.encodeToString(request)
+        assertTrue(json, json.contains("\"features\":{\"web_search\":true}"))
+    }
+
+    @Test
+    fun `web search feature is omitted when fresh chat would leave it off`() = runTest {
+        val f = Fixture(ids = listOf("u1", "a1", "s1"))
+        f.sender.send(
+            SharedContent.Text("https://example.com/article", isLink = true),
+            ExplainMode.Summarize,
+        )
+
+        val request = f.api.startCalls.single().second
+        assertNull(request.features)
     }
 
     @Test
@@ -1126,6 +1158,7 @@ class ExplainSenderTest {
 
 private class Fixture(
     var model: String? = "llama3",
+    var webSearchByDefault: Boolean = false,
     ids: List<String> = emptyList(),
     canWatchReplies: suspend () -> Boolean = { true },
     ioDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
@@ -1140,7 +1173,7 @@ private class Fixture(
     var resolveCount = 0
     val modelProvider = FreshChatModelProvider {
         resolveCount++
-        model
+        model?.let { FreshChatSelection(it, webSearchByDefault) }
     }
     val tracker = FakePendingTracker()
     val watch = FakeWatchStarter()

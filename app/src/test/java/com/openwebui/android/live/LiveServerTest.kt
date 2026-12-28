@@ -180,9 +180,9 @@ class LiveServerTest {
     }
 
     private suspend fun resolveModel(session: LiveSession): String {
-        val model = FreshChatModelResolver(session.api, session.tokenManager) { session.baseUrl }.resolve()
-        assertNotNull("The live server did not resolve any model for a fresh chat", model)
-        return model!!
+        val selection = FreshChatModelResolver(session.api, session.tokenManager) { session.baseUrl }.resolve()
+        assertNotNull("The live server did not resolve any model for a fresh chat", selection)
+        return selection!!.model
     }
 
     private fun backgroundCompletionRequest(model: String, content: String) = ChatCompletionRequest(

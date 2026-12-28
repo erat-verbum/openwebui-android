@@ -55,7 +55,7 @@ class FreshChatModelResolverTest {
         server.enqueue(MockResponse().setBody("""{"default_models":"cfg-a, cfg-b","fallback_default_models":"fb-a"}"""))
         server.enqueue(MockResponse().setBody("""{"data":[${model("pref-model")},${model("cfg-a")},${model("hidden", true)}]}"""))
 
-        assertEquals("pref-model", resolver.resolve())
+        assertEquals(FreshChatSelection("pref-model"), resolver.resolve())
         val settingsRequest = server.takeRequest()
         assertEquals("/api/v1/users/user/settings", settingsRequest.path)
         assertEquals("Bearer token-1", settingsRequest.getHeader("Authorization"))
@@ -67,7 +67,7 @@ class FreshChatModelResolverTest {
         server.enqueue(MockResponse().setBody("""{"default_models":["cfg-b"],"fallback_default_models":"fb-a"}"""))
         server.enqueue(MockResponse().setBody("""{"data":[${model("pref-model")},${model("cfg-b")}]}"""))
 
-        assertEquals("cfg-b", resolver.resolve())
+        assertEquals(FreshChatSelection("cfg-b"), resolver.resolve())
     }
 
     @Test
@@ -76,7 +76,7 @@ class FreshChatModelResolverTest {
         server.enqueue(MockResponse().setBody("""{"default_models":"cfg-a","fallback_default_models":""}"""))
         server.enqueue(MockResponse().setBody("""{"data":[${model("cfg-a")},${model("other")}]}"""))
 
-        assertEquals("cfg-a", resolver(provider = FakeTokenProvider()).resolve())
+        assertEquals(FreshChatSelection("cfg-a"), resolver(provider = FakeTokenProvider()).resolve())
         server.takeRequest()
         server.takeRequest()
         server.takeRequest()
@@ -90,7 +90,7 @@ class FreshChatModelResolverTest {
         server.enqueue(MockResponse().setResponseCode(401).setBody("""{"detail":"Invalid token"}"""))
         server.enqueue(MockResponse().setBody("""{"data":[${model("fallback")}]}"""))
 
-        assertEquals("fallback", resolver(provider).resolve())
+        assertEquals(FreshChatSelection("fallback"), resolver(provider).resolve())
         assertEquals(1, provider.unauthorizedCalls)
         server.takeRequest()
         server.takeRequest()
@@ -119,7 +119,7 @@ class FreshChatModelResolverTest {
         server.enqueue(MockResponse().setBody("""{}"""))
         server.enqueue(MockResponse().setBody("""{"data":[${model("fallback")}]}"""))
 
-        assertEquals("fallback", resolver(provider).resolve())
+        assertEquals(FreshChatSelection("fallback"), resolver(provider).resolve())
         assertEquals(1, provider.unauthorizedCalls)
         server.takeRequest()
         server.takeRequest()
@@ -138,7 +138,7 @@ class FreshChatModelResolverTest {
                 """{"data":[{"id":"null-hidden","info":{"meta":{"hidden":null}}},{"id":"hidden","info":{"meta":{"hidden":true}}}]}""",
             ),
         )
-        assertEquals("null-hidden", resolver(FakeTokenProvider()).resolve())
+        assertEquals(FreshChatSelection("null-hidden"), resolver(FakeTokenProvider()).resolve())
         repeat(3) { server.takeRequest() }
 
         server.enqueue(MockResponse().setBody("""{}"""))
@@ -151,6 +151,45 @@ class FreshChatModelResolverTest {
         server.enqueue(MockResponse().setBody("""{}"""))
         server.enqueue(MockResponse().setBody("""not json"""))
         assertNull(resolver(FakeTokenProvider()).resolve())
+    }
+
+    @Test
+    fun resolvesWebSearchDefaultFromModelAndConfig() = runBlocking {
+        val provider = FakeTokenProvider()
+        val resolver = resolver(provider)
+
+        server.enqueue(MockResponse().setBody("""{"ui":{"models":["pref-model"]}}"""))
+        server.enqueue(
+            MockResponse().setBody(
+                """{"default_models":"pref-model","features":{"enable_web_search":true,"enable_web_search_confirmation":false}}""",
+            ),
+        )
+        server.enqueue(
+            MockResponse().setBody(
+                """{"data":[{"id":"pref-model","info":{"meta":{"capabilities":{"web_search":true},"defaultFeatureIds":["web_search"]}}}]}""",
+            ),
+        )
+
+        assertEquals(
+            FreshChatSelection("pref-model", webSearchByDefault = true),
+            resolver.resolve(),
+        )
+    }
+
+    @Test
+    fun resolvesWebSearchAlwaysSettingWhenServerAllowsAndModelCapable() = runBlocking {
+        val provider = FakeTokenProvider()
+        val resolver = resolver(provider)
+
+        server.enqueue(MockResponse().setBody("""{"ui":{"webSearch":"always"}}"""))
+        server.enqueue(
+            MockResponse().setBody(
+                """{"default_models":"m","features":{"enable_web_search":true}}""",
+            ),
+        )
+        server.enqueue(MockResponse().setBody("""{"data":[{"id":"m","info":{"meta":{}}}]}"""))
+
+        assertEquals(FreshChatSelection("m", webSearchByDefault = true), resolver.resolve())
     }
 
     @Test

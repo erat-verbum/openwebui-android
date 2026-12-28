@@ -34,7 +34,13 @@ interface OpenWebUiApi {
     suspend fun getChat(accessToken: String, chatId: String): ChatSnapshot
 }
 
+/** Model and fresh-chat feature defaults resolved per native share send (R10, R20, D6). */
+data class FreshChatSelection(
+    val model: String,
+    val webSearchByDefault: Boolean = false,
+)
+
 /** Resolves the model Open WebUI would pick for a fresh chat, per send, never persisted (R10, D6). */
 fun interface FreshChatModelProvider {
-    suspend fun resolve(): String?
+    suspend fun resolve(): FreshChatSelection?
 }
