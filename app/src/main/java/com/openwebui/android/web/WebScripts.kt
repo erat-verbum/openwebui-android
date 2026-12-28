@@ -167,7 +167,11 @@ ${basePathGuardScript(basePath)}
   window.tether = {
     version: 1,
     isFocused: function () {
-      try { return Promise.resolve(!!document.hasFocus()); } catch (e) { return Promise.resolve(false); }
+      return request('isForeground', []).then(function (result) {
+        return result === true;
+      }).catch(function () {
+        try { return !!document.hasFocus(); } catch (e) { return false; }
+      });
     },
     focus: function () {
       try { window.focus(); } catch (e) {}
@@ -834,6 +838,74 @@ ${basePathGuardScript(basePath)}
 """.trimIndent()
 
     /**
+     * Suppresses Open WebUI's own in-page `NotificationToast` cards while the native bridge is
+     * active: reply notifications are handled by Android when the app is in the background, and
+     * showing Open WebUI's card while the app is in the foreground is a duplicate (R13).
+     */
+    fun notificationToastSuppressionHook(basePath: String = "/"): String = """
+(function () {
+${basePathGuardScript(basePath)}
+  if (window.__owuiNotificationToastSuppressionInstalled) return;
+  window.__owuiNotificationToastSuppressionInstalled = true;
+
+  function dismissToast(toast) {
+    if (!toast) return;
+    try { if (toast.style) toast.style.display = 'none'; } catch (e) {}
+    try {
+      var button = toast.querySelector('button[aria-label]');
+      if (button) {
+        button.click();
+        return;
+      }
+      var outer = toast.closest ? toast.closest('[data-sonner-toast]') : null;
+      var target = outer || toast;
+      if (target.parentNode) target.parentNode.removeChild(target);
+    } catch (e) {}
+  }
+
+  function findToast(node) {
+    try {
+      if (!node || node.nodeType !== 1) return null;
+      if (node.matches && node.matches('[data-toast-custom]')) return node;
+      if (node.querySelector) return node.querySelector('[data-toast-custom]');
+    } catch (e) {}
+    return null;
+  }
+
+  function dismissExisting() {
+    try {
+      var toasts = document.querySelectorAll('[data-toast-custom]');
+      for (var i = toasts.length - 1; i >= 0; i--) dismissToast(toasts[i]);
+    } catch (e) {}
+  }
+
+  function handleMutations(records) {
+    try {
+      for (var r = 0; r < records.length; r++) {
+        var added = records[r].addedNodes || [];
+        for (var i = 0; i < added.length; i++) {
+          var toast = findToast(added[i]);
+          if (toast) dismissToast(toast);
+        }
+      }
+    } catch (e) {}
+  }
+
+  function start() {
+    dismissExisting();
+    if (typeof MutationObserver !== 'function' || !document.body) return;
+    try {
+      var observer = new MutationObserver(handleMutations);
+      observer.observe(document.body, { childList: true, subtree: true });
+    } catch (e) {}
+  }
+
+  if (document.body) start();
+  else document.addEventListener('DOMContentLoaded', start, { once: true });
+})();
+""".trimIndent()
+
+    /**
      * Scripts that must run before page scripts. The native bridge hooks are included only when
      * the Tether bridge is active; the Android settings menu item is installed in both native and
      * web-only modes.
@@ -846,6 +918,7 @@ ${basePathGuardScript(basePath)}
             add(tetherShim(basePath))
             add(replyTrackingHook(basePath))
             add(downloadHook(basePath))
+            add(notificationToastSuppressionHook(basePath))
         }
         add(appSettingsMenuHook(basePath))
     }.joinToString("\n")

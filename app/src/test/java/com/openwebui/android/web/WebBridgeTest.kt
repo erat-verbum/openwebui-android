@@ -105,6 +105,7 @@ class WebBridgeTest {
         onWebSignedOut: () -> Unit = {},
         onChatOpened: (String) -> Unit = {},
         onSaveDownload: (String, String, ByteArray) -> Unit = { _, _, _ -> },
+        appForeground: () -> Boolean = { false },
     ): WebBridge = WebBridge(
         tokenProvider = provider,
         pendingChatTracker = tracker,
@@ -114,6 +115,7 @@ class WebBridgeTest {
         onWebSignedOut = onWebSignedOut,
         onChatOpened = onChatOpened,
         onSaveDownload = onSaveDownload,
+        appForeground = appForeground,
     )
 
     private fun refreshMessage(id: Any?, force: Boolean = false): String =
@@ -421,6 +423,34 @@ class WebBridgeTest {
 
         assertEquals(listOf("chat-1" to "Title"), tracker.tracked)
         assertEquals(1, starter.starts)
+    }
+
+    @Test
+    fun isForegroundReportsNativeForegroundState() {
+        var foreground = false
+        val webBridge = bridge(appForeground = { foreground })
+
+        val background = JSONObject(
+            webBridge.handleMessage("""{"id":"focus-1","method":"isForeground","args":[]}"""),
+        )
+        assertEquals("focus-1", background.getString("id"))
+        assertTrue(background.getBoolean("ok"))
+        assertFalse(background.getBoolean("result"))
+
+        foreground = true
+        val active = JSONObject(
+            webBridge.handleMessage("""{"id":21,"method":"isForeground","args":[]}"""),
+        )
+        assertEquals(21, active.getInt("id"))
+        assertTrue(active.getBoolean("ok"))
+        assertTrue(active.getBoolean("result"))
+    }
+
+    @Test
+    fun isForegroundWithoutReplyIdReturnsNoReply() {
+        val webBridge = bridge(appForeground = { true })
+        assertNull(webBridge.handleMessage("""{"method":"isForeground","args":[]}"""))
+        assertNull(webBridge.handleMessage("""{"id":0,"method":"isForeground","args":[]}"""))
     }
 
     @Test

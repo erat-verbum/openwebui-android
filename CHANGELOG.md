@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.1
+
+- Prevented Open WebUI's own in-page notification card from appearing while using the app.
+  `window.tether.isFocused()` now reports the real Android foreground state instead of
+  `document.hasFocus()`, and native-bridge mode suppresses Open WebUI's notification cards
+  as they appear (Android notifications still cover replies while the app is backgrounded).
+
 ## 1.6.0
 
 - Added a **Translate** share target (also in the Process text menu) that starts a new

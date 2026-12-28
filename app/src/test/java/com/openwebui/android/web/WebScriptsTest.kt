@@ -29,6 +29,8 @@ class WebScriptsTest {
             ),
         )
         assertTrue(script.contains("request('refreshToken', [!!force])"))
+        assertTrue(script.contains("request('isForeground', [])"))
+        assertTrue(script.contains("result === true"))
         assertTrue(script.contains("reply.ok === true"))
         assertTrue(script.contains("entry.reject(new Error(message))"))
         assertTrue(script.contains("fireAndForget('webSignedOut', [])"))
@@ -75,10 +77,12 @@ class WebScriptsTest {
         assertTrue(script.contains("__owuiTetherShimInstalled"))
         assertTrue(script.contains("__owuiReplyHookInstalled"))
         assertTrue(script.contains("__owuiDownloadHookInstalled"))
+        assertTrue(script.contains("__owuiNotificationToastSuppressionInstalled"))
         assertTrue(script.contains("__owuiAndroidSettingsMenuInstalled"))
         assertTrue(script.indexOf("__owuiTetherShimInstalled") < script.indexOf("__owuiReplyHookInstalled"))
         assertTrue(script.indexOf("__owuiReplyHookInstalled") < script.indexOf("__owuiDownloadHookInstalled"))
-        assertTrue(script.indexOf("__owuiDownloadHookInstalled") < script.indexOf("__owuiAndroidSettingsMenuInstalled"))
+        assertTrue(script.indexOf("__owuiDownloadHookInstalled") < script.indexOf("__owuiNotificationToastSuppressionInstalled"))
+        assertTrue(script.indexOf("__owuiNotificationToastSuppressionInstalled") < script.indexOf("__owuiAndroidSettingsMenuInstalled"))
     }
 
     @Test
@@ -88,6 +92,7 @@ class WebScriptsTest {
         assertFalse(script.contains("__owuiTetherShimInstalled"))
         assertFalse(script.contains("__owuiReplyHookInstalled"))
         assertFalse(script.contains("__owuiDownloadHookInstalled"))
+        assertFalse(script.contains("__owuiNotificationToastSuppressionInstalled"))
     }
 
     @Test
@@ -124,10 +129,10 @@ class WebScriptsTest {
     @Test
     fun documentStartScriptPassesBasePathToAllHooks() {
         val script = WebScripts.documentStartScript("/owui/")
-        assertEquals(4, Regex("""var __OWUI_BASE_PATH = "/owui/";""").findAll(script).count())
+        assertEquals(5, Regex("""var __OWUI_BASE_PATH = "/owui/";""").findAll(script).count())
 
         val rootScript = WebScripts.documentStartScript()
-        assertEquals(4, Regex("""var __OWUI_BASE_PATH = "/";""").findAll(rootScript).count())
+        assertEquals(5, Regex("""var __OWUI_BASE_PATH = "/";""").findAll(rootScript).count())
 
         assertEquals("/", WebScripts.normalizeScriptBasePath(""))
         assertEquals("/", WebScripts.normalizeScriptBasePath(null))
@@ -240,6 +245,22 @@ class WebScriptsTest {
         assertTrue(script.contains(WebScripts.jsStringLiteral(url)))
         assertTrue(script.contains("[data-toast-custom]"))
         assertFalse(script.contains("</script>"))
+    }
+
+    @Test
+    fun notificationToastSuppressionHookDismissesInjectedCardsWithoutTimeLimit() {
+        val script = WebScripts.notificationToastSuppressionHook("/owui/")
+        assertTrue(script.contains("""var __OWUI_BASE_PATH = "/owui/";"""))
+        assertTrue(script.contains("if (!__owuiIsUnderBasePath()) return;"))
+        assertTrue(script.contains("__owuiNotificationToastSuppressionInstalled"))
+        assertTrue(script.contains("[data-toast-custom]"))
+        assertTrue(script.contains("button[aria-label]"))
+        assertTrue(script.contains("MutationObserver"))
+        assertTrue(script.contains("addedNodes"))
+        assertTrue(script.contains("button.click()"))
+        assertTrue(script.contains("removeChild"))
+        assertFalse(script.contains("10000"))
+        assertFalse(script.contains("__owuiNative"))
     }
 
     @Test

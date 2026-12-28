@@ -1,6 +1,7 @@
 package com.openwebui.android.web
 
 import com.openwebui.android.auth.TokenProvider
+import com.openwebui.android.core.AppForeground
 import com.openwebui.android.core.cleanChatTitle
 import com.openwebui.android.data.SettingsStore
 import com.openwebui.android.notify.PendingChatTracker
@@ -60,6 +61,7 @@ internal fun parseSaveDownload(
  * Methods:
  * - `refreshToken(force)` -> result `{token, expiresAt}` or `null` (signed out); error
  *   `"unavailable"` when the refresh failed while a stored session still exists.
+ * - `isForeground()` -> `true` when an app activity is visible in the foreground.
  * - `onReplyStarted(chatId, title)` -> fire-and-forget tracking (gated by settings).
  * - `webSignedOut` -> fire-and-forget callback to the host.
  * - `saveDownload(filename, mimeType, base64)` -> fire-and-forget blob/data download callback
@@ -74,6 +76,7 @@ class WebBridge(
     private val onWebSignedOut: () -> Unit = {},
     private val onChatOpened: (String) -> Unit = {},
     private val onSaveDownload: (String, String, ByteArray) -> Unit = { _, _, _ -> },
+    private val appForeground: () -> Boolean = { AppForeground.isForeground.value },
 ) {
     /**
      * Handles one message from the page. Returns the reply JSON string when the request expects a
@@ -85,6 +88,7 @@ class WebBridge(
         return try {
             when (request.method) {
                 "refreshToken" -> handleRefreshToken(request, replyId)
+                "isForeground" -> handleIsForeground(replyId)
                 "onReplyStarted" -> {
                     handleReplyStarted(request.args)
                     null
@@ -149,6 +153,11 @@ class WebBridge(
             put("expiresAt", expiresAt)
         }
         return okEnvelope(replyId, result)
+    }
+
+    private fun handleIsForeground(replyId: JsonElement?): String? {
+        if (replyId == null) return null
+        return okEnvelope(replyId, JsonPrimitive(appForeground()))
     }
 
     private fun handleReplyStarted(args: JsonArray) {
