@@ -31,18 +31,19 @@ class ShareTargetsManifestTest {
         targets.map { it.loadLabel(app.packageManager).toString() }
 
     @Test
-    fun `share sheet exposes Explain Summarize and Ask as separate targets`() {
+    fun `share sheet exposes Explain Summarize Translate and Ask as separate targets`() {
         val targets = sendTargets("text/plain")
         assertEquals(
-            setOf("Explain", "Summarize", "Ask"),
+            setOf("Explain", "Summarize", "Translate", "Ask"),
             labels(targets).toSet(),
         )
-        assertEquals(3, targets.size)
+        assertEquals(4, targets.size)
         val classes = targets.map { it.activityInfo.name }.toSet()
         assertEquals(
             setOf(
                 ExplainShareActivity::class.java.name,
                 SummarizeShareActivity::class.java.name,
+                TranslateShareActivity::class.java.name,
                 AskShareActivity::class.java.name,
             ),
             classes,
@@ -50,7 +51,7 @@ class ShareTargetsManifestTest {
     }
 
     @Test
-    fun `every supported share mime type resolves to all three targets`() {
+    fun `every supported share mime type resolves to all four targets`() {
         val mimeTypes = listOf(
             "text/plain",
             "image/png",
@@ -68,12 +69,12 @@ class ShareTargetsManifestTest {
             "text/rtf",
         )
         for (mimeType in mimeTypes) {
-            assertEquals(mimeType, setOf("Explain", "Summarize", "Ask"), labels(sendTargets(mimeType)).toSet())
+            assertEquals(mimeType, setOf("Explain", "Summarize", "Translate", "Ask"), labels(sendTargets(mimeType)).toSet())
         }
     }
 
     @Test
-    fun `process text menu exposes all three actions`() {
+    fun `process text menu exposes all four actions`() {
         val intent = Intent(Intent.ACTION_PROCESS_TEXT).apply {
             type = "text/plain"
             putExtra(Intent.EXTRA_PROCESS_TEXT, "selected words")
@@ -82,14 +83,15 @@ class ShareTargetsManifestTest {
             intent,
             PackageManager.MATCH_DEFAULT_ONLY,
         ).filter { it.activityInfo.packageName == app.packageName }
-        assertEquals(setOf("Explain", "Summarize", "Ask"), labels(targets).toSet())
-        assertEquals(3, targets.size)
+        assertEquals(setOf("Explain", "Summarize", "Translate", "Ask"), labels(targets).toSet())
+        assertEquals(4, targets.size)
     }
 
     @Test
     fun `each activity maps to its share target`() {
         assertTrue(ExplainShareActivity().shareTarget == ShareTarget.Explain)
         assertTrue(SummarizeShareActivity().shareTarget == ShareTarget.Summarize)
+        assertTrue(TranslateShareActivity().shareTarget == ShareTarget.Translate)
         assertTrue(AskShareActivity().shareTarget == ShareTarget.Ask)
     }
 }

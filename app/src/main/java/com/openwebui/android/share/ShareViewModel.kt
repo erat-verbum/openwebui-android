@@ -86,6 +86,7 @@ internal class ShareViewModel(
         when (target) {
             ShareTarget.Explain -> launchSend(ExplainMode.Explain)
             ShareTarget.Summarize -> launchSend(ExplainMode.Summarize)
+            ShareTarget.Translate -> launchSend(ExplainMode.Translate)
             ShareTarget.Ask -> launchAsk()
         }
     }
@@ -324,6 +325,7 @@ internal fun saveShareSessionState(outState: Bundle, state: ShareSessionState) {
     when (val attempt = state.lastAttempt) {
         ExplainMode.Explain -> outState.putString(KEY_LAST_ATTEMPT, "explain")
         ExplainMode.Summarize -> outState.putString(KEY_LAST_ATTEMPT, "summarize")
+        ExplainMode.Translate -> outState.putString(KEY_LAST_ATTEMPT, "translate")
         is ExplainMode.Question -> {
             outState.putString(KEY_LAST_ATTEMPT, "question")
             outState.putString(KEY_LAST_QUESTION, attempt.question)
@@ -366,6 +368,7 @@ internal fun restoreShareSessionState(saved: Bundle): ShareSessionState? {
     val lastAttempt = when (saved.getString(KEY_LAST_ATTEMPT)) {
         "explain" -> ExplainMode.Explain
         "summarize" -> ExplainMode.Summarize
+        "translate" -> ExplainMode.Translate
         "question" -> ExplainMode.Question(saved.getString(KEY_LAST_QUESTION).orEmpty())
         else -> null
     }

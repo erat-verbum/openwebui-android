@@ -38,6 +38,7 @@ class DataStoreSettingsStore(
                 nativeFeaturesAvailable = preferences[KEY_NATIVE_FEATURES_AVAILABLE] ?: true,
                 explainPrompt = preferences[KEY_EXPLAIN_PROMPT],
                 summarizePrompt = preferences[KEY_SUMMARIZE_PROMPT],
+                translateLanguage = preferences[KEY_TRANSLATE_LANGUAGE],
             )
         }
         .first()
@@ -57,14 +58,21 @@ class DataStoreSettingsStore(
         dataStore.edit { preferences -> preferences[KEY_NATIVE_FEATURES_AVAILABLE] = available }
     }
 
-    override suspend fun setSharePrompts(explainPrompt: String?, summarizePrompt: String?) {
+    override suspend fun setSharePrompts(
+        explainPrompt: String?,
+        summarizePrompt: String?,
+        translateLanguage: String?,
+    ) {
         val explain = explainPrompt?.trim()?.takeIf { it.isNotEmpty() }
         val summarize = summarizePrompt?.trim()?.takeIf { it.isNotEmpty() }
+        val translate = translateLanguage?.trim()?.takeIf { it.isNotEmpty() }
         dataStore.edit { preferences ->
             if (explain == null) preferences.remove(KEY_EXPLAIN_PROMPT)
             else preferences[KEY_EXPLAIN_PROMPT] = explain
             if (summarize == null) preferences.remove(KEY_SUMMARIZE_PROMPT)
             else preferences[KEY_SUMMARIZE_PROMPT] = summarize
+            if (translate == null) preferences.remove(KEY_TRANSLATE_LANGUAGE)
+            else preferences[KEY_TRANSLATE_LANGUAGE] = translate
         }
     }
 
@@ -73,6 +81,7 @@ class DataStoreSettingsStore(
             preferences.remove(KEY_NOTIFICATIONS_ENABLED)
             preferences.remove(KEY_EXPLAIN_PROMPT)
             preferences.remove(KEY_SUMMARIZE_PROMPT)
+            preferences.remove(KEY_TRANSLATE_LANGUAGE)
         }
     }
 
@@ -82,5 +91,6 @@ class DataStoreSettingsStore(
         val KEY_NATIVE_FEATURES_AVAILABLE = booleanPreferencesKey("native_features_available")
         val KEY_EXPLAIN_PROMPT = stringPreferencesKey("explain_prompt")
         val KEY_SUMMARIZE_PROMPT = stringPreferencesKey("summarize_prompt")
+        val KEY_TRANSLATE_LANGUAGE = stringPreferencesKey("translate_language")
     }
 }

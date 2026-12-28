@@ -113,7 +113,11 @@ class ShareViewModelTest {
         override fun clear() = Unit
     }
 
-    private suspend fun newSender(api: FakeApi, loader: FakeLoader) = ExplainSender(
+    private suspend fun newSender(
+        api: FakeApi,
+        loader: FakeLoader,
+        promptProvider: suspend () -> SharePrompts = { SharePrompts() },
+    ) = ExplainSender(
         tokenProvider = FakeTokenProvider(),
         api = api,
         modelProvider = FreshChatModelProvider { "model" },
@@ -125,6 +129,7 @@ class ShareViewModelTest {
         ioDispatcher = Dispatchers.Unconfined,
         pollDelay = {},
         canWatchReplies = { false },
+        promptProvider = promptProvider,
     )
 
     @Test
@@ -197,6 +202,35 @@ class ShareViewModelTest {
         assertEquals(ExplainMode.Summarize, vm.state.value.lastAttempt)
         assertEquals(
             "> hello\n\n${com.openwebui.android.share.PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}",
+            api.lastRequest!!.userMessage.content,
+        )
+    }
+
+    @Test
+    fun `translate target sends translate prompt with configured language automatically`() = runTest {
+        val loader = FakeLoader()
+        val api = FakeApi()
+        val vm = ShareViewModel(
+            sender = newSender(
+                api,
+                loader,
+                promptProvider = { SharePrompts(translateLanguage = " German ") },
+            ),
+            attachmentLoader = loader,
+            target = ShareTarget.Translate,
+            resolveStartupState = { ShareUiState.Ready(it) },
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            providedScope = this,
+        )
+
+        vm.onParseResult(ShareParseResult.Valid(textPayload))
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertEquals(ShareNavigation.OpenChat("chat-1"), state.navigation)
+        assertEquals(ExplainMode.Translate, state.lastAttempt)
+        assertEquals(
+            "> hello\n\n${PromptTemplates.translateInstruction("German")}",
             api.lastRequest!!.userMessage.content,
         )
     }

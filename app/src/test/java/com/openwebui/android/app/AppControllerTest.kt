@@ -65,13 +65,19 @@ class AppControllerTest {
                 notificationsEnabled = true,
                 explainPrompt = null,
                 summarizePrompt = null,
+                translateLanguage = null,
             )
         }
 
-        override suspend fun setSharePrompts(explainPrompt: String?, summarizePrompt: String?) {
+        override suspend fun setSharePrompts(
+            explainPrompt: String?,
+            summarizePrompt: String?,
+            translateLanguage: String?,
+        ) {
             state.value = state.value.copy(
                 explainPrompt = explainPrompt,
                 summarizePrompt = summarizePrompt,
+                translateLanguage = translateLanguage,
             )
         }
     }
@@ -558,6 +564,7 @@ class AppControllerTest {
         assertTrue(settings.nativeFeaturesMessage!!.contains("0.13.0"))
         assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, settings.explainPrompt)
         assertEquals(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT, settings.summarizePrompt)
+        assertEquals(PromptTemplates.DEFAULT_TRANSLATE_LANGUAGE, settings.translateLanguage)
     }
 
     @Test
@@ -571,6 +578,7 @@ class AppControllerTest {
 
         assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, h.controller.state.value.settings.explainPrompt)
         assertEquals(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT, h.controller.state.value.settings.summarizePrompt)
+        assertEquals(PromptTemplates.DEFAULT_TRANSLATE_LANGUAGE, h.controller.state.value.settings.translateLanguage)
 
         h.controller.onExplainPromptChange("  Explain like I'm five:  ")
         advanceUntilIdle()
@@ -583,19 +591,28 @@ class AppControllerTest {
         assertEquals("Summarize in three bullets:", h.controller.state.value.settings.summarizePrompt)
         assertEquals("Explain like I'm five:", h.settingsStore.state.value.explainPrompt)
         assertEquals("Summarize in three bullets:", h.settingsStore.state.value.summarizePrompt)
+        assertNull(h.settingsStore.state.value.translateLanguage)
+
+        h.controller.onTranslateLanguageChange("  Spanish  ")
+        advanceUntilIdle()
+        assertEquals("  Spanish  ", h.controller.state.value.settings.translateLanguage)
+        assertEquals("Spanish", h.settingsStore.state.value.translateLanguage)
 
         // Clearing a field stores null so the default is shown again when reopening Settings.
         h.controller.onExplainPromptChange("   ")
         h.controller.onSummarizePromptChange(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT)
+        h.controller.onTranslateLanguageChange(PromptTemplates.DEFAULT_TRANSLATE_LANGUAGE)
         advanceUntilIdle()
         assertNull(h.settingsStore.state.value.explainPrompt)
         assertNull(h.settingsStore.state.value.summarizePrompt)
+        assertNull(h.settingsStore.state.value.translateLanguage)
 
         h.controller.onSettingsBack()
         h.controller.onOpenSettings()
         advanceUntilIdle()
         assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, h.controller.state.value.settings.explainPrompt)
         assertEquals(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT, h.controller.state.value.settings.summarizePrompt)
+        assertEquals(PromptTemplates.DEFAULT_TRANSLATE_LANGUAGE, h.controller.state.value.settings.translateLanguage)
     }
 
     @Test
@@ -606,6 +623,7 @@ class AppControllerTest {
                 serverUrl = "https://chat.example.com",
                 explainPrompt = "Explain simply:",
                 summarizePrompt = "TL;DR:",
+                translateLanguage = "German",
             ),
         )
         h.authRepository.isSignedIn.value = true
@@ -616,6 +634,7 @@ class AppControllerTest {
 
         assertEquals("Explain simply:", h.controller.state.value.settings.explainPrompt)
         assertEquals("TL;DR:", h.controller.state.value.settings.summarizePrompt)
+        assertEquals("German", h.controller.state.value.settings.translateLanguage)
     }
 
     @Test
@@ -654,6 +673,7 @@ class AppControllerTest {
                 notificationsEnabled = true,
                 explainPrompt = "Explain simply:",
                 summarizePrompt = "TL;DR:",
+                translateLanguage = "French",
             ),
         )
         h.authRepository.isSignedIn.value = true
@@ -675,6 +695,7 @@ class AppControllerTest {
         assertEquals("https://chat.example.com", h.settingsStore.state.value.serverUrl)
         assertNull(h.settingsStore.state.value.explainPrompt)
         assertNull(h.settingsStore.state.value.summarizePrompt)
+        assertNull(h.settingsStore.state.value.translateLanguage)
     }
 
     @Test
@@ -1503,12 +1524,15 @@ class AppControllerTest {
 
         h.controller.onExplainPromptChange("a")
         h.controller.onExplainPromptChange("ab")
+        h.controller.onTranslateLanguageChange("Dutch")
         advanceTimeBy(299)
         runCurrent()
         assertNull(h.settingsStore.state.value.explainPrompt)
+        assertNull(h.settingsStore.state.value.translateLanguage)
 
         advanceUntilIdle()
         assertEquals("ab", h.settingsStore.state.value.explainPrompt)
+        assertEquals("Dutch", h.settingsStore.state.value.translateLanguage)
     }
 
     @Test

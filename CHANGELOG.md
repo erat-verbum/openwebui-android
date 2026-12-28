@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.0
+
+- Added a **Translate** share target (also in the Process text menu) that starts a new
+  chat with the shared text or attachment and a translation prompt.
+- Added a **Translate language** setting in Settings → Share menu (default English;
+  blank restores the default). It is stored locally and cleared on sign-out.
+
 ## 1.5.0
 
 - Fixed a browser sign-in → chat hang: WebView creation/navigation requested while the

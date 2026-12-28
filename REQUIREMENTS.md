@@ -8,7 +8,7 @@
 
 - Keep the full Open WebUI chat experience in a phone app.
 - Tell me when a reply finishes after I leave the app.
-- Let me share text, links, images, or files into a new chat in one tap ("Explain" or "Summarize") or with my own question ("Ask").
+- Let me share text, links, images, or files into a new chat in one tap ("Explain", "Summarize", or "Translate") or with my own question ("Ask").
 - Sign in once and stay signed in.
 - No changes required to the Open WebUI server.
 
@@ -27,13 +27,14 @@
 
 ### Sharing from other apps
 
-- **R6 — Share targets.** The app appears in Android's share sheet as three separate items — **Explain**, **Summarize**, and **Ask** — for text, links, images, and files (PDFs and documents), and as those three choices in the text-selection "Process text" menu. Each item handles one shared item per action in v1.
-- **R7 — Direct share actions.** Choosing Explain, Summarize, or Ask in Android's share menu goes straight to that action without an in-app mode chooser. A small sheet is shown only when needed: progress while loading or sending, retry on failure, Ask's question box for attachments, or setup/invalid-content guidance. The user can cancel, and the sheet previews the shared content including an attachment's name and size when available.
+- **R6 — Share targets.** The app appears in Android's share sheet as four separate items — **Explain**, **Summarize**, **Translate**, and **Ask** — for text, links, images, and files (PDFs and documents), and as those four choices in the text-selection "Process text" menu. Each item handles one shared item per action in v1.
+- **R7 — Direct share actions.** Choosing Explain, Summarize, Translate, or Ask in Android's share menu goes straight to that action without an in-app mode chooser. A small sheet is shown only when needed: progress while loading or sending, retry on failure, Ask's question box for attachments, or setup/invalid-content guidance. The user can cancel, and the sheet previews the shared content including an attachment's name and size when available.
 - **R8 — Explain.** One tap starts a new chat containing the shared content and an "explain this" prompt, then opens the chat so the user sees the reply arrive. Images and files are attached to the message; no typing is needed. If the app was backgrounded while the chat was being created, the chat is still saved and the reply notification (when enabled) can open it.
 - **R9 — Ask.** Opens a new chat with shared text or a link staged as a Markdown quote (`> ` before each line), followed by two newlines (a blank line, as Markdown requires to leave the quote) with the cursor on the next line, so the user writes and sends their own question in the normal Open WebUI composer. Where an image or file cannot be staged in the composer, show a short question box instead and send the question with the item attached.
-- **R10 — Model choice.** The app has no model setting. A chat started by Explain or Ask uses the same single model Open WebUI would pick for a fresh chat: the user's model preference in Open WebUI if one is set, otherwise the server's default model, otherwise the first available model. If a preference resolves to multiple models, the first is used; a model selected only inside a browser tab (not saved as the preference) is not mirrored. The user can change the model in the chat as usual.
+- **R10 — Model choice.** The app has no model setting. A chat started by Explain, Summarize, Translate, or Ask uses the same single model Open WebUI would pick for a fresh chat: the user's model preference in Open WebUI if one is set, otherwise the server's default model, otherwise the first available model. If a preference resolves to multiple models, the first is used; a model selected only inside a browser tab (not saved as the preference) is not mirrored. The user can change the model in the chat as usual.
 - **R11 — Normal chat afterwards.** Shared chats are saved in the user's Open WebUI history and open normally in the web UI on any device, where the conversation continues.
 - **R18 — Summarize and custom share prompts.** **Summarize** starts a new chat with the shared content and a "summarize this" prompt, just like Explain. In Settings, the prompts sent to the model for Explain and Summarize can be customized; shared text (or an attachment caption) is quoted as a Markdown blockquote (`> `) above the prompt, separated by a blank line, and attachments are uploaded with it. Leaving a prompt blank restores its default. Defaults ask the model to be factual, concise, and easily understandable, using bullet points and Markdown formatting. For Explain, the default also asks for the definition and etymology when a single term that is not a proper noun is sent.
+- **R19 — Translate.** **Translate** starts a new chat with the shared content and a translation prompt into a configurable target language, just like Explain and Summarize. In Settings, the target language can be changed; leaving it blank restores the default, English. Shared text (or an attachment caption) is quoted as a Markdown blockquote (`> `) above the prompt, separated by a blank line, and attachments are uploaded with it. The default asks for an accurate, natural translation that preserves the original meaning and formatting.
 
 ### Notifications
 
@@ -42,7 +43,7 @@
 - **R14 — Waiting notice.** While a reply is pending and the watcher is running, a low-key persistent notification says the app is waiting for the reply. Android requires this notice while the background watcher runs, so it can also be visible if the app is open.
 - **R15 — Control.** Notifications can be switched off in Settings; switching them off stops background reply watching and clears pending waits. On Android 13+, notification permission is requested when notifications are first needed and enabled. If permission is denied, notifications are switched off and pending waits are cleared; if it was permanently denied or system notifications are disabled, Settings opens the system notification settings page. When notifications are allowed, the waiting notice is restored.
 - **R16 — Limits.** Notifications need the reply to still be pending while the app process is alive. Nothing is delivered if the user force-stops the app or Android kills it. A pending wait times out after 30 minutes.
-- **R17 — Settings screen.** Open it from **Android App Settings** in Open WebUI's drawer profile menu, immediately above **Settings**. It shows server address, custom share prompts, notifications on/off, sign out, and app version.
+- **R17 — Settings screen.** Open it from **Android App Settings** in Open WebUI's drawer profile menu, immediately above **Settings**. It shows server address, custom share prompts and Translate language, notifications on/off, sign out, and app version.
 
 ## Non-functional requirements
 

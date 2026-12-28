@@ -68,6 +68,22 @@ class ShareStatePersistenceTest {
     }
 
     @Test
+    fun `error state with translate attempt round trips`() {
+        val state = ShareSessionState(
+            uiState = ShareUiState.Ready(
+                payload = SharePayload(SharedContent.Text("Bonjour", isLink = false)),
+                stage = ShareStage.Error("Couldn't start the chat."),
+            ),
+            lastAttempt = ExplainMode.Translate,
+        )
+        val bundle = Bundle()
+
+        saveShareSessionState(bundle, state)
+
+        assertEquals(state, restoreShareSessionState(bundle))
+    }
+
+    @Test
     fun `unavailable state round trips`() {
         val state = ShareSessionState(
             uiState = ShareUiState.Unavailable("This file is empty.", showOpenApp = false),

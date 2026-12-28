@@ -28,6 +28,7 @@ import kotlinx.serialization.json.put
 sealed interface ExplainMode {
     data object Explain : ExplainMode
     data object Summarize : ExplainMode
+    data object Translate : ExplainMode
     data class Question(val question: String) : ExplainMode
 }
 
@@ -74,7 +75,7 @@ class ExplainSender(
         sharedText: String?,
     ): SendResult {
         val question = when (mode) {
-            ExplainMode.Explain, ExplainMode.Summarize -> null
+            ExplainMode.Explain, ExplainMode.Summarize, ExplainMode.Translate -> null
             is ExplainMode.Question -> PromptTemplates.cleanQuestion(mode.question)
                 ?: return SendResult.Failure(PromptTemplates.BLANK_QUESTION)
         }
@@ -122,6 +123,7 @@ class ExplainSender(
             is SharedContent.Text -> when (mode) {
                 ExplainMode.Explain -> PromptTemplates.explain(content.text, prompts.explain)
                 ExplainMode.Summarize -> PromptTemplates.summarize(content.text, prompts.summarize)
+                ExplainMode.Translate -> PromptTemplates.translate(content.text, prompts.translateLanguage)
                 is ExplainMode.Question -> question!!
             }
             is SharedContent.Attachment -> when (mode) {
@@ -129,6 +131,8 @@ class ExplainSender(
                     PromptTemplates.explain(sharedText, prompts.explain)
                 ExplainMode.Summarize ->
                     PromptTemplates.summarize(sharedText, prompts.summarize)
+                ExplainMode.Translate ->
+                    PromptTemplates.translate(sharedText, prompts.translateLanguage)
                 is ExplainMode.Question -> PromptTemplates.askWithAttachment(question!!, sharedText)
             }
         }

@@ -2,5 +2,6 @@
     <string name="app_name">Open WebUI</string>
     <string name="share_target_explain">Explain</string>
     <string name="share_target_summarize">Summarize</string>
+    <string name="share_target_translate">Translate</string>
     <string name="share_target_ask">Ask</string>
 </resources>

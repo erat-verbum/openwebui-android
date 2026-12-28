@@ -4,6 +4,7 @@ package com.openwebui.android.share
 enum class ShareTarget {
     Explain,
     Summarize,
+    Translate,
     Ask,
 }
 
@@ -13,6 +14,10 @@ class ExplainShareActivity : ShareActivity() {
 
 class SummarizeShareActivity : ShareActivity() {
     override val shareTarget: ShareTarget = ShareTarget.Summarize
+}
+
+class TranslateShareActivity : ShareActivity() {
+    override val shareTarget: ShareTarget = ShareTarget.Translate
 }
 
 class AskShareActivity : ShareActivity() {

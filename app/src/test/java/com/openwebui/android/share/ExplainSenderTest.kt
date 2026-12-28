@@ -1014,6 +1014,50 @@ class ExplainSenderTest {
     }
 
     @Test
+    fun `translate text uses configured language and tracks reply`() = runTest {
+        val f = Fixture(
+            ids = listOf("user-id", "assistant-id", "session-id"),
+            promptProvider = { SharePrompts(translateLanguage = "  German  ") },
+        )
+        val result = f.sender.send(
+            SharedContent.Text("Good morning", isLink = false),
+            ExplainMode.Translate,
+        )
+
+        assertEquals(SendResult.Success("chat-1"), result)
+        val request = f.api.startCalls.single().second
+        assertEquals(
+            "> Good morning\n\n${PromptTemplates.translateInstruction("German")}",
+            request.userMessage.content,
+        )
+        assertNull(request.userMessage.files)
+        assertEquals(listOf("chat-1" to ""), f.tracker.tracked)
+        assertEquals(1, f.watch.starts)
+    }
+
+    @Test
+    fun `translate attachment uploads file and uses language prompt with caption`() = runTest {
+        val f = Fixture(
+            ids = listOf("item-id", "user-id", "assistant-id", "session-id"),
+            promptProvider = { SharePrompts(translateLanguage = "French") },
+        )
+        val result = f.sender.send(
+            SharedContent.Attachment("content://docs/1", "application/pdf", "report.pdf"),
+            ExplainMode.Translate,
+            sharedText = "  A caption  ",
+        )
+
+        assertEquals(SendResult.Success("chat-1"), result)
+        val request = f.api.startCalls.single().second
+        assertEquals(
+            "> A caption\n\n${PromptTemplates.translateInstruction("French")}",
+            request.userMessage.content,
+        )
+        assertEquals(1, request.userMessage.files!!.size)
+        assertEquals(1, request.files!!.size)
+    }
+
+    @Test
     fun `custom explain and summarize prompts are used for text and attachments`() = runTest {
         val prompts = SharePrompts(
             explain = "  Explain for a child:  ",

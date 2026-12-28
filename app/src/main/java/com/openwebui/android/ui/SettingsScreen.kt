@@ -76,6 +76,7 @@ data class SettingsUiState(
     val notificationPermissionGranted: Boolean = true,
     val explainPrompt: String = PromptTemplates.DEFAULT_EXPLAIN_PROMPT,
     val summarizePrompt: String = PromptTemplates.DEFAULT_SUMMARIZE_PROMPT,
+    val translateLanguage: String = PromptTemplates.DEFAULT_TRANSLATE_LANGUAGE,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -89,6 +90,7 @@ fun SettingsScreen(
     onRequestNotificationPermission: () -> Unit = {},
     onExplainPromptChange: (String) -> Unit = {},
     onSummarizePromptChange: (String) -> Unit = {},
+    onTranslateLanguageChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
@@ -180,9 +182,10 @@ fun SettingsScreen(
 
                 SettingsSection(title = "Share menu") {
                     Text(
-                        text = "Prompts sent when you choose Explain or Summarize from the share sheet. " +
-                            "Shared text or a file caption is quoted above the prompt; attachments are " +
-                            "uploaded with it. Leave a field blank to use its default.",
+                        text = "Prompts sent when you choose Explain or Summarize from the share sheet, " +
+                            "and the language used by Translate. Shared text or a file caption is quoted " +
+                            "above the prompt; attachments are uploaded with it. Leave a field blank to use " +
+                            "its default.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -209,6 +212,19 @@ fun SettingsScreen(
                         supportingText = { Text("Default: ${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}") },
                         minLines = 2,
                         maxLines = 4,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = state.translateLanguage,
+                        onValueChange = onTranslateLanguageChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !state.busy && state.nativeFeaturesAvailable,
+                        singleLine = true,
+                        label = { Text("Translate language") },
+                        placeholder = { Text(PromptTemplates.DEFAULT_TRANSLATE_LANGUAGE) },
+                        supportingText = {
+                            Text("Target language for Translate. Default: ${PromptTemplates.DEFAULT_TRANSLATE_LANGUAGE}")
+                        },
                     )
                 }
 

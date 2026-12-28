@@ -1,12 +1,13 @@
 package com.openwebui.android.share
 
-/** Custom share-menu prompts stored in settings; null/blank means use the default. */
+/** Share-menu settings stored in settings; null/blank means use the default. */
 data class SharePrompts(
     val explain: String? = null,
     val summarize: String? = null,
+    val translateLanguage: String? = null,
 )
 
-/** User message wording for shared content (R8, R18, D5). */
+/** User message wording for shared content (R8, R18, R19, D5). */
 object PromptTemplates {
     const val BLANK_QUESTION = "Type a question first."
     const val DEFAULT_EXPLAIN_PROMPT =
@@ -16,12 +17,20 @@ object PromptTemplates {
     const val DEFAULT_SUMMARIZE_PROMPT =
         "Summarize this. Be factual, concise, and easily understandable. " +
             "Use bullet points and Markdown formatting."
+    const val DEFAULT_TRANSLATE_LANGUAGE = "English"
 
     fun resolveExplainPrompt(custom: String?): String =
         cleanPrompt(custom) ?: DEFAULT_EXPLAIN_PROMPT
 
     fun resolveSummarizePrompt(custom: String?): String =
         cleanPrompt(custom) ?: DEFAULT_SUMMARIZE_PROMPT
+
+    fun resolveTranslateLanguage(custom: String?): String =
+        cleanPrompt(custom) ?: DEFAULT_TRANSLATE_LANGUAGE
+
+    fun translateInstruction(language: String?): String =
+        "Translate this into ${resolveTranslateLanguage(language)}. " +
+            "Be accurate and natural, and preserve the original meaning and formatting."
 
     private fun cleanPrompt(prompt: String?): String? =
         prompt?.trim()?.takeIf { it.isNotEmpty() }
@@ -46,6 +55,9 @@ object PromptTemplates {
 
     fun summarize(text: String?, prompt: String? = null): String =
         promptWithContent(resolveSummarizePrompt(prompt), text)
+
+    fun translate(text: String?, language: String? = null): String =
+        promptWithContent(translateInstruction(language), text)
 
     /** Quotes the shared caption, if any, above the user's question for an attached item. */
     fun askWithAttachment(question: String, sharedText: String?): String =

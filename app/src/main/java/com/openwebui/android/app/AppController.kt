@@ -547,6 +547,7 @@ class AppController(
             notificationsEnabled = true,
             explainPrompt = null,
             summarizePrompt = null,
+            translateLanguage = null,
         )
         notificationPermissionRequested = false
         pendingWebUrl = null
@@ -838,6 +839,7 @@ class AppController(
                     notificationPermissionGranted = notificationsAllowed(),
                     explainPrompt = PromptTemplates.resolveExplainPrompt(currentSettings.explainPrompt),
                     summarizePrompt = PromptTemplates.resolveSummarizePrompt(currentSettings.summarizePrompt),
+                    translateLanguage = PromptTemplates.resolveTranslateLanguage(currentSettings.translateLanguage),
                 ),
             )
         }
@@ -953,22 +955,33 @@ class AppController(
         persistSharePrompts()
     }
 
+    fun onTranslateLanguageChange(value: String) {
+        _state.update { it.copy(settings = it.settings.copy(translateLanguage = value)) }
+        val stored = value.trim().takeIf {
+            it.isNotEmpty() && it != PromptTemplates.DEFAULT_TRANSLATE_LANGUAGE
+        }
+        currentSettings = currentSettings.copy(translateLanguage = stored)
+        persistSharePrompts()
+    }
+
     private fun persistSharePrompts() {
         val explain = currentSettings.explainPrompt
         val summarize = currentSettings.summarizePrompt
+        val translate = currentSettings.translateLanguage
         promptPersistJob?.cancel()
         promptPersistJob = scope.launch {
             delay(SHARE_PROMPT_DEBOUNCE_MILLIS)
-            settingsStore.setSharePrompts(explain, summarize)
+            settingsStore.setSharePrompts(explain, summarize, translate)
         }
     }
 
     private fun flushSharePrompts() {
         val explain = currentSettings.explainPrompt
         val summarize = currentSettings.summarizePrompt
+        val translate = currentSettings.translateLanguage
         promptPersistJob?.cancel()
         promptPersistJob = null
-        scope.launch { settingsStore.setSharePrompts(explain, summarize) }
+        scope.launch { settingsStore.setSharePrompts(explain, summarize, translate) }
     }
 
     fun onNotificationPermissionResult(granted: Boolean) {

@@ -135,6 +135,7 @@ abstract class ShareActivity : ComponentActivity() {
                         SharePrompts(
                             explain = settings.explainPrompt,
                             summarize = settings.summarizePrompt,
+                            translateLanguage = settings.translateLanguage,
                         )
                     },
                 )

@@ -223,6 +223,7 @@ class MainActivity : ComponentActivity() {
                             onRequestNotificationPermission = appController::onRequestNotificationPermission,
                             onExplainPromptChange = appController::onExplainPromptChange,
                             onSummarizePromptChange = appController::onSummarizePromptChange,
+                            onTranslateLanguageChange = appController::onTranslateLanguageChange,
                         )
 
                         Screen.CHAT -> ChatScreen()

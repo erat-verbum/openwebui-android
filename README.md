@@ -6,7 +6,7 @@ two things a mobile browser does poorly:
 
 - **Reply notifications** when a reply finishes after you leave the app.
 - **Share-menu items** to start a new chat from text, links, images or files with
-  **Explain**, **Summarize**, or **Ask** directly from Android's share sheet.
+  **Explain**, **Summarize**, **Translate**, or **Ask** directly from Android's share sheet.
 
 It talks to a stock Open WebUI server with no plugins or server-side changes.
 
@@ -32,7 +32,7 @@ Download the signed APK from the **Releases** page and install it on your device
 (allow installation from your browser or file manager), or install over ADB:
 
 ```bash
-adb install -r openwebui-android-1.5.0.apk
+adb install -r openwebui-android-1.6.0.apk
 ```
 
 ## Use
@@ -47,8 +47,8 @@ adb install -r openwebui-android-1.5.0.apk
    first; links to other sites open in your browser. File picker, camera, microphone,
    downloads, and copy/paste work as in the web UI.
 4. **Share into the app** — Android's share sheet (and the text-selection **Process
-   text** menu) lists **Explain**, **Summarize**, and **Ask** as three separate Open
-   WebUI items:
+   text** menu) lists **Explain**, **Summarize**, **Translate**, and **Ask** as four
+   separate Open WebUI items:
    - **Explain** starts a new chat with the content quoted above the prompt (`> ` lines
      with a blank line before it), uploads attachments, and opens the chat. The Explain
      prompt (default asks for a factual, concise, easily understandable answer using
@@ -56,6 +56,8 @@ adb install -r openwebui-android-1.5.0.apk
      non-proper-noun term) is customizable in Settings.
    - **Summarize** starts a new chat with the content quoted above the Summarize prompt
      (same default style), also customizable in Settings.
+   - **Translate** starts a new chat with the content quoted above a translation prompt
+     into the target language configured in Settings (default English).
    - **Ask** opens a new chat with shared text or a link staged as a Markdown quote
      (`> ` on each line), followed by a blank line with the cursor on the next line for
      your question (or, for attachments, a short question box); the question is sent with
@@ -74,8 +76,8 @@ adb install -r openwebui-android-1.5.0.apk
      pending wait times out after 30 minutes.
 6. **Settings** — open the left drawer, tap your profile, and choose **Android App Settings**
    (just above **Settings**). Change the server (signs out and clears local data except the
-   new server address), customize the **Explain** and **Summarize** prompts used by the
-   share targets, toggle reply notifications, sign out (revokes the server session when
+   new server address), customize the **Explain** and **Summarize** prompts and the **Translate**
+   language used by the share targets, toggle reply notifications, sign out (revokes the server session when
    reachable and always clears local data), and view the app version.
 
 ## Privacy and security

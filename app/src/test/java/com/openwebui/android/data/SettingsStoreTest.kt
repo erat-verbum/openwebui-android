@@ -26,11 +26,12 @@ class SettingsStoreTest {
         assertTrue(initial.nativeFeaturesAvailable)
         assertNull(initial.explainPrompt)
         assertNull(initial.summarizePrompt)
+        assertNull(initial.translateLanguage)
 
         store.setServerUrl("https://chat.example.com/")
         store.setNotificationsEnabled(false)
         store.setNativeFeaturesAvailable(false)
-        store.setSharePrompts("Explain simply:", "Summarize in 3 bullets:")
+        store.setSharePrompts("Explain simply:", "Summarize in 3 bullets:", "  German  ")
 
         val saved = store.current()
         assertEquals("https://chat.example.com", saved.serverUrl)
@@ -38,11 +39,13 @@ class SettingsStoreTest {
         assertFalse(saved.nativeFeaturesAvailable)
         assertEquals("Explain simply:", saved.explainPrompt)
         assertEquals("Summarize in 3 bullets:", saved.summarizePrompt)
+        assertEquals("German", saved.translateLanguage)
 
-        store.setSharePrompts(null, "  Keep summary  ")
+        store.setSharePrompts(null, "  Keep summary  ", "  Japanese  ")
         val partial = store.current()
         assertNull(partial.explainPrompt)
         assertEquals("Keep summary", partial.summarizePrompt)
+        assertEquals("Japanese", partial.translateLanguage)
 
         store.clearExceptServer()
 
@@ -52,6 +55,7 @@ class SettingsStoreTest {
         assertFalse(cleared.nativeFeaturesAvailable)
         assertNull(cleared.explainPrompt)
         assertNull(cleared.summarizePrompt)
+        assertNull(cleared.translateLanguage)
 
         store.setNativeFeaturesAvailable(true)
         assertTrue(store.current().nativeFeaturesAvailable)

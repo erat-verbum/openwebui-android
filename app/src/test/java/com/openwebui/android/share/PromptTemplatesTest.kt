@@ -126,6 +126,40 @@ class PromptTemplatesTest {
     }
 
     @Test
+    fun `translate defaults to english and quotes shared text`() {
+        val instruction =
+            "Translate this into English. Be accurate and natural, and preserve the original meaning and formatting."
+        assertEquals(instruction, PromptTemplates.translateInstruction(null))
+        assertEquals(
+            "> Bonjour le monde\n\n$instruction",
+            PromptTemplates.translate("Bonjour le monde"),
+        )
+        assertEquals(instruction, PromptTemplates.translate("   "))
+        assertEquals(
+            "> caption\n\n$instruction",
+            PromptTemplates.translate("  caption  "),
+        )
+    }
+
+    @Test
+    fun `translate uses configured language and blank falls back to default`() {
+        assertEquals("German", PromptTemplates.resolveTranslateLanguage("  German  "))
+        assertEquals("English", PromptTemplates.resolveTranslateLanguage(""))
+        assertEquals("English", PromptTemplates.resolveTranslateLanguage(null))
+        assertEquals(
+            "> Good morning\n\n" +
+                "Translate this into Brazilian Portuguese. Be accurate and natural, " +
+                "and preserve the original meaning and formatting.",
+            PromptTemplates.translate("Good morning", "  Brazilian Portuguese  "),
+        )
+        assertEquals(
+            "Translate this into English. Be accurate and natural, " +
+                "and preserve the original meaning and formatting.",
+            PromptTemplates.translate(null, "   "),
+        )
+    }
+
+    @Test
     fun `ask prefill quotes shared text and leaves cursor on a new line`() {
         assertEquals("> hello\n\n", PromptTemplates.askPrefill("hello"))
         assertEquals("> https://example.com/\n\n", PromptTemplates.askPrefill("  https://example.com/  "))
