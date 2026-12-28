@@ -9,6 +9,7 @@ import android.net.Uri
 import android.os.Environment
 import android.view.ViewGroup
 import android.view.inputmethod.InputMethodManager
+import android.widget.Toast
 import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
@@ -178,7 +179,22 @@ class ChatWebViewController(
                 }
             },
             onSaveDownload = { filename, mimeType, data ->
-                downloadSaver.save(filename, mimeType, data)
+                val savedUri = downloadSaver.save(filename, mimeType, data)
+                try {
+                    activity.runOnUiThread {
+                        if (destroyed) return@runOnUiThread
+                        if (savedUri == null) {
+                            showDownloadToast("Couldn't save download")
+                        } else {
+                            try {
+                                activity.startActivity(openDownloadedFileIntent(savedUri, mimeType))
+                            } catch (_: Throwable) {
+                                showDownloadToast("Saved to Downloads")
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
             },
         )
         val executor = Executors.newFixedThreadPool(2) { runnable ->
@@ -649,6 +665,13 @@ class ChatWebViewController(
         try {
             val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
             imm?.showSoftInput(webView, InputMethodManager.SHOW_IMPLICIT)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun showDownloadToast(message: String) {
+        try {
+            Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
         } catch (_: Throwable) {
         }
     }

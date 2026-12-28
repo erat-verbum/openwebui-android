@@ -22,7 +22,7 @@
 
 ### Chat
 
-- **R4 — Full chat UI.** Use Open WebUI's own web UI inside the app: models, streaming replies, reasoning, files, voice input, images, downloads, and every other Open WebUI feature work as they do in the browser.
+- **R4 — Full chat UI.** Use Open WebUI's own web UI inside the app: models, streaming replies, reasoning, files, voice input, images, downloads, and every other Open WebUI feature work as they do in the browser. Downloads are saved to Downloads and handed to the system viewer after saving when one is available.
 - **R5 — Phone-friendly navigation.** Android back moves through page/chat history before leaving the app. Links meant for other apps open in the browser. File picker, camera, and microphone prompts work.
 
 ### Sharing from other apps

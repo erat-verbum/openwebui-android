@@ -6,6 +6,7 @@ import android.content.ContentValues
 import android.content.Context
 import android.database.Cursor
 import android.database.MatrixCursor
+import android.content.Intent
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.os.Environment
@@ -13,7 +14,8 @@ import android.provider.MediaStore
 import androidx.test.core.app.ApplicationProvider
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -115,10 +117,12 @@ class DownloadSaverRobolectricTest {
         val saver = DownloadSaver(context)
         val data = "exported content".toByteArray()
 
-        assertTrue(saver.save("../chat-export.json", "application/json; charset=utf-8", data))
+        val savedUri = saver.save("../chat-export.json", "application/json; charset=utf-8", data)
+        assertNotNull(savedUri)
 
         assertEquals(1, FakeDownloadsProvider.rows.size)
         val (uri, values) = FakeDownloadsProvider.rows.entries.single()
+        assertEquals(uri, savedUri)
         assertEquals("chat-export.json", values.getAsString(MediaStore.Downloads.DISPLAY_NAME))
         assertEquals("application/json", values.getAsString(MediaStore.Downloads.MIME_TYPE))
         assertEquals(
@@ -133,8 +137,8 @@ class DownloadSaverRobolectricTest {
     fun choosesUniqueDisplayNameOnCollision() {
         val saver = DownloadSaver(context)
 
-        assertTrue(saver.save("report.pdf", "application/pdf", "one".toByteArray()))
-        assertTrue(saver.save("report.pdf", "application/pdf", "two".toByteArray()))
+        assertNotNull(saver.save("report.pdf", "application/pdf", "one".toByteArray()))
+        assertNotNull(saver.save("report.pdf", "application/pdf", "two".toByteArray()))
 
         val names = FakeDownloadsProvider.rows.values
             .map { it.getAsString(MediaStore.Downloads.DISPLAY_NAME) }
@@ -150,8 +154,22 @@ class DownloadSaverRobolectricTest {
             Supplier { throw IOException("disk full") },
         )
 
-        assertFalse(saver.save("report.pdf", "application/pdf", "data".toByteArray()))
+        assertNull(saver.save("report.pdf", "application/pdf", "data".toByteArray()))
         assertTrue(FakeDownloadsProvider.rows.isEmpty())
+    }
+
+    @Test
+    fun openIntentViewsSavedUriWithReadGrantAndNormalizedMime() {
+        val uri = Uri.parse("content://media/external/downloads/42")
+        val intent = openDownloadedFileIntent(uri, "application/pdf; charset=binary")
+
+        assertEquals(Intent.ACTION_VIEW, intent.action)
+        assertEquals(uri, intent.data)
+        assertEquals("application/pdf", intent.type)
+        assertTrue(intent.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION != 0)
+
+        val fallback = openDownloadedFileIntent(uri, null)
+        assertEquals("application/octet-stream", fallback.type)
     }
 
     @Test
@@ -159,7 +177,7 @@ class DownloadSaverRobolectricTest {
         val saver = DownloadSaver(context)
         val data = ByteArray(MAX_SAVED_DOWNLOAD_BYTES + 1)
 
-        assertFalse(saver.save("huge.bin", "application/octet-stream", data))
+        assertNull(saver.save("huge.bin", "application/octet-stream", data))
         assertTrue(FakeDownloadsProvider.rows.isEmpty())
     }
 }

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.3
+
+- Saved blob/data downloads (chat exports, workspace PDFs, images, CSVs, and similar
+  exports) now open in the system viewer after saving. If no viewer is available, a
+  "Saved to Downloads" toast is shown; save failures now show an error toast.
+
 ## 1.6.2
 
 - Native share chats now mirror Open WebUI's fresh-chat Web Search default: when Web Search

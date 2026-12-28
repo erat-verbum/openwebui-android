@@ -3,6 +3,7 @@ package com.openwebui.android.web
 import android.content.ContentResolver
 import android.content.ContentValues
 import android.content.Context
+import android.content.Intent
 import android.net.Uri
 import android.os.Environment
 import android.provider.MediaStore
@@ -47,8 +48,8 @@ internal fun uniqueDownloadDisplayName(desired: String, existing: Set<String>): 
 
 /** Writes blob/data downloads to the public Downloads collection (API 29+). */
 internal class DownloadSaver(private val context: Context) {
-    fun save(rawFilename: String?, rawMimeType: String?, data: ByteArray): Boolean {
-        if (data.size > MAX_SAVED_DOWNLOAD_BYTES) return false
+    fun save(rawFilename: String?, rawMimeType: String?, data: ByteArray): Uri? {
+        if (data.size > MAX_SAVED_DOWNLOAD_BYTES) return null
         val desired = sanitizeDownloadFilename(rawFilename)
         val mimeType = normalizeDownloadMimeType(rawMimeType)
         val resolver = context.contentResolver
@@ -61,7 +62,7 @@ internal class DownloadSaver(private val context: Context) {
                 put(MediaStore.Downloads.IS_PENDING, 1)
             }
             val uri = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
-                ?: return false
+                ?: return null
             try {
                 val stream = resolver.openOutputStream(uri)
                     ?: throw IOException("Unable to open download output stream")
@@ -70,16 +71,16 @@ internal class DownloadSaver(private val context: Context) {
                     put(MediaStore.Downloads.IS_PENDING, 0)
                 }
                 resolver.update(uri, done, null, null)
-                true
+                uri
             } catch (_: Throwable) {
                 try {
                     resolver.delete(uri, null, null)
                 } catch (_: Throwable) {
                 }
-                false
+                null
             }
         } catch (_: Throwable) {
-            false
+            null
         }
     }
 
@@ -109,6 +110,12 @@ internal class DownloadSaver(private val context: Context) {
         }
     }
 }
+
+/** Launches a saved download in whatever viewer/editor the system has for its MIME type. */
+internal fun openDownloadedFileIntent(uri: Uri, mimeType: String?): Intent =
+    Intent(Intent.ACTION_VIEW)
+        .setDataAndType(uri, normalizeDownloadMimeType(mimeType))
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 
 internal fun normalizeDownloadMimeType(raw: String?): String {
     val mime = raw?.substringBefore(';')?.trim()?.lowercase().orEmpty()
