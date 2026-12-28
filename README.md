@@ -32,7 +32,7 @@ Download the signed APK from the **Releases** page and install it on your device
 (allow installation from your browser or file manager), or install over ADB:
 
 ```bash
-adb install -r openwebui-android-1.3.1.apk
+adb install -r openwebui-android-1.3.2.apk
 ```
 
 ## Use
@@ -56,9 +56,9 @@ adb install -r openwebui-android-1.3.1.apk
    - **Summarize** starts a new chat with the content and the Summarize prompt (same
      default style). Both prompts are customizable in Settings.
    - **Ask** opens a new chat with shared text or a link staged as a Markdown quote
-     (`> ` on each line) and the cursor on the next line for your question (or, for
-     attachments, a short question box); the question is sent with the model Open WebUI
-     would pick for a fresh chat.
+     (`> ` on each line), followed by a blank line with the cursor on the next line for
+     your question (or, for attachments, a short question box); the question is sent with
+     the model Open WebUI would pick for a fresh chat.
    - A small progress/error (or Ask question) sheet appears only when needed; Cancel
      or Back closes it.
 5. **Notifications** — if a reply is still generating when you leave the app, a

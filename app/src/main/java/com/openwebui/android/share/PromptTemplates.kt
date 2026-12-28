@@ -55,8 +55,8 @@ object PromptTemplates {
 
     /**
      * Composer prefill for Ask with shared text: a Markdown blockquote (`> `) of every
-     * shared line followed by a newline so the cursor starts on the next line for the
-     * user's question (D7).
+     * shared line followed by a blank line (two newlines) so the cursor starts on the next
+     * line outside the quote for the user's question (D7).
      */
     fun askPrefill(text: String): String {
         val normalized = text.trim()
@@ -66,6 +66,6 @@ object PromptTemplates {
         val quoted = normalized.lines().joinToString("\n") { line ->
             if (line.isEmpty()) ">" else "> $line"
         }
-        return "$quoted\n"
+        return "$quoted\n\n"
     }
 }

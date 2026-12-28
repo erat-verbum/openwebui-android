@@ -421,7 +421,7 @@ class ShareViewModelTest {
         vm.onParseResult(ShareParseResult.Valid(textPayload))
         advanceUntilIdle()
 
-        assertEquals(ShareNavigation.OpenAskText("> hello\n"), vm.state.value.navigation)
+        assertEquals(ShareNavigation.OpenAskText("> hello\n\n"), vm.state.value.navigation)
     }
 
     @Test

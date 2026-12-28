@@ -119,13 +119,13 @@ class PromptTemplatesTest {
 
     @Test
     fun `ask prefill quotes shared text and leaves cursor on a new line`() {
-        assertEquals("> hello\n", PromptTemplates.askPrefill("hello"))
-        assertEquals("> https://example.com/\n", PromptTemplates.askPrefill("  https://example.com/  "))
+        assertEquals("> hello\n\n", PromptTemplates.askPrefill("hello"))
+        assertEquals("> https://example.com/\n\n", PromptTemplates.askPrefill("  https://example.com/  "))
         assertEquals(
-            "> First line\n> Second line\n",
+            "> First line\n> Second line\n\n",
             PromptTemplates.askPrefill("First line\r\nSecond line"),
         )
-        assertEquals("> one\n>\n> two\n", PromptTemplates.askPrefill("one\n\ntwo"))
+        assertEquals("> one\n>\n> two\n\n", PromptTemplates.askPrefill("one\n\ntwo"))
         assertEquals("", PromptTemplates.askPrefill("   "))
     }
 

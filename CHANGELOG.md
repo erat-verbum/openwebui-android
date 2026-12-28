@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.2
+
+- Ask prefill now adds a blank line (two newlines) after the `> ` quote before the cursor
+  line, as Markdown convention requires to end the blockquote.
+
 ## 1.3.1
 
 - Ask now stages shared text and links as a Markdown quote (`> ` on each line) in the
