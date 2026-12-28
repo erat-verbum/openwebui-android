@@ -165,6 +165,7 @@ class TokenManagerTest {
             credentials()
         }
         val manager = manager(store, clock, api)
+        manager.ensureLoaded()
 
         val requests = List(5) {
             async(start = CoroutineStart.UNDISPATCHED) { manager.accessToken(forceRefresh = true) }

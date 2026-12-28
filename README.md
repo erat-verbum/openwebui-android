@@ -32,7 +32,7 @@ Download the signed APK from the **Releases** page and install it on your device
 (allow installation from your browser or file manager), or install over ADB:
 
 ```bash
-adb install -r openwebui-android-1.2.1.apk
+adb install -r openwebui-android-1.2.2.apk
 ```
 
 ## Use
@@ -50,7 +50,8 @@ adb install -r openwebui-android-1.2.1.apk
    text and use **Process text**) and choose **Explain**, **Summarize**, or **Ask**:
    - **Explain** starts a new chat with the content (attachments uploaded) and the
      Explain prompt (default asks for a factual, concise, easily understandable answer
-     using bullet points and Markdown), then opens it.
+     using bullet points and Markdown, plus the definition and etymology for a single
+     non-proper-noun term), then opens it.
    - **Summarize** starts a new chat with the content and the Summarize prompt (same
      default style). Both prompts are customizable in Settings.
    - **Ask** opens a new chat with text staged in the composer (or, for attachments, a

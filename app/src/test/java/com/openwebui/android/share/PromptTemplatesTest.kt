@@ -24,6 +24,16 @@ class PromptTemplatesTest {
     }
 
     @Test
+    fun `default explain prompt requests definition and etymology for single non-proper-noun terms`() {
+        val explain = PromptTemplates.DEFAULT_EXPLAIN_PROMPT
+        assertTrue(explain.contains("single term"))
+        assertTrue(explain.contains("not a proper noun"))
+        assertTrue(explain.contains("definition"))
+        assertTrue(explain.contains("etymology"))
+        assertFalse(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT.contains("etymology"))
+    }
+
+    @Test
     fun `explain text includes default instruction and shared text`() {
         val prompt = PromptTemplates.explain("Open WebUI is a chat interface.")
         assertEquals(

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.2
+
+- Default Explain prompt now also asks for the definition and etymology when a single
+  term that is not a proper noun is sent.
+
 ## 1.2.1
 
 - Default Explain and Summarize prompts now ask the model to be factual, concise, and

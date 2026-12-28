@@ -11,7 +11,8 @@ object PromptTemplates {
     const val BLANK_QUESTION = "Type a question first."
     const val DEFAULT_EXPLAIN_PROMPT =
         "Explain this. Be factual, concise, and easily understandable. " +
-            "Use bullet points and Markdown formatting."
+            "Use bullet points and Markdown formatting. " +
+            "If a single term is sent that is not a proper noun, give its definition and etymology."
     const val DEFAULT_SUMMARIZE_PROMPT =
         "Summarize this. Be factual, concise, and easily understandable. " +
             "Use bullet points and Markdown formatting."
