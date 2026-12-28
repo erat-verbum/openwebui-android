@@ -60,6 +60,7 @@ class ShareViewModelTest {
         }
         var startCalls = 0
         var uploadCalls = 0
+        var lastRequest: ChatCompletionRequest? = null
 
         override suspend fun checkServer(baseUrl: String): ServerCheckResult = error("unused")
 
@@ -93,6 +94,7 @@ class ShareViewModelTest {
             request: ChatCompletionRequest,
         ): ChatRunStarted {
             startCalls++
+            lastRequest = request
             return onStart(accessToken, request)
         }
 
@@ -139,6 +141,7 @@ class ShareViewModelTest {
         val vm = ShareViewModel(
             sender = newSender(api, loader),
             attachmentLoader = loader,
+            target = ShareTarget.Ask,
             resolveStartupState = { ShareUiState.Ready(it) },
             ioDispatcher = StandardTestDispatcher(testScheduler),
             providedScope = this,
@@ -150,8 +153,84 @@ class ShareViewModelTest {
         val ready = vm.state.value.uiState as ShareUiState.Ready
         assertEquals(attachmentPayload, ready.payload)
         assertEquals(AttachmentPreview("report.pdf", "application/pdf", 2048L), ready.preview)
-        assertEquals(ShareStage.Choose, ready.stage)
+        assertEquals(ShareStage.Asking(), ready.stage)
         assertTrue(vm.hasSession)
+    }
+
+    @Test
+    fun `explain target sends the explain prompt automatically and navigates to chat`() = runTest {
+        val loader = FakeLoader()
+        val api = FakeApi()
+        val vm = ShareViewModel(
+            sender = newSender(api, loader),
+            attachmentLoader = loader,
+            target = ShareTarget.Explain,
+            resolveStartupState = { ShareUiState.Ready(it) },
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            providedScope = this,
+        )
+
+        vm.onParseResult(ShareParseResult.Valid(textPayload))
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertEquals(ShareNavigation.OpenChat("chat-1"), state.navigation)
+        assertEquals(ExplainMode.Explain, state.lastAttempt)
+        assertEquals(ShareStage.Sending, (state.uiState as ShareUiState.Ready).stage)
+        assertEquals(1, api.startCalls)
+        assertTrue(
+            api.lastRequest!!.userMessage.content.startsWith(
+                com.openwebui.android.share.PromptTemplates.DEFAULT_EXPLAIN_PROMPT,
+            ),
+        )
+    }
+
+    @Test
+    fun `summarize target uses the summarize prompt automatically`() = runTest {
+        val loader = FakeLoader()
+        val api = FakeApi()
+        val vm = ShareViewModel(
+            sender = newSender(api, loader),
+            attachmentLoader = loader,
+            target = ShareTarget.Summarize,
+            resolveStartupState = { ShareUiState.Ready(it) },
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            providedScope = this,
+        )
+
+        vm.onParseResult(ShareParseResult.Valid(textPayload))
+        advanceUntilIdle()
+
+        assertEquals(ShareNavigation.OpenChat("chat-1"), vm.state.value.navigation)
+        assertEquals(ExplainMode.Summarize, vm.state.value.lastAttempt)
+        assertTrue(
+            api.lastRequest!!.userMessage.content.startsWith(
+                com.openwebui.android.share.PromptTemplates.DEFAULT_SUMMARIZE_PROMPT,
+            ),
+        )
+    }
+
+    @Test
+    fun `ask target with attachment waits for a question without sending`() = runTest {
+        val loader = FakeLoader()
+        val api = FakeApi()
+        val vm = ShareViewModel(
+            sender = newSender(api, loader),
+            attachmentLoader = loader,
+            target = ShareTarget.Ask,
+            resolveStartupState = { ShareUiState.Ready(it) },
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            providedScope = this,
+        )
+
+        vm.onParseResult(ShareParseResult.Valid(attachmentPayload))
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertEquals(ShareStage.Asking(), (state.uiState as ShareUiState.Ready).stage)
+        assertNull(state.navigation)
+        assertEquals(0, api.uploadCalls)
+        assertEquals(0, api.startCalls)
     }
 
     @Test
@@ -163,6 +242,7 @@ class ShareViewModelTest {
         val vm = ShareViewModel(
             sender = newSender(api, loader),
             attachmentLoader = loader,
+            target = ShareTarget.Ask,
             resolveStartupState = { ShareUiState.Ready(it) },
             ioDispatcher = StandardTestDispatcher(testScheduler),
             providedScope = this,
@@ -192,6 +272,7 @@ class ShareViewModelTest {
         val vm = ShareViewModel(
             sender = newSender(api, loader),
             attachmentLoader = loader,
+            target = ShareTarget.Ask,
             resolveStartupState = { ShareUiState.Ready(it) },
             ioDispatcher = StandardTestDispatcher(testScheduler),
             providedScope = this,
@@ -215,14 +296,15 @@ class ShareViewModelTest {
         val vm = ShareViewModel(
             sender = newSender(api, loader),
             attachmentLoader = loader,
+            target = ShareTarget.Ask,
             resolveStartupState = { ShareUiState.Ready(it) },
             ioDispatcher = StandardTestDispatcher(testScheduler),
             providedScope = this,
         )
         vm.onParseResult(ShareParseResult.Valid(attachmentPayload))
         advanceUntilIdle()
+        assertEquals(ShareStage.Asking(), (vm.state.value.uiState as ShareUiState.Ready).stage)
 
-        vm.onAsk()
         vm.onQuestionChange("  What is the total?  ")
         vm.onSendQuestion("   ")
         assertEquals(
@@ -254,14 +336,12 @@ class ShareViewModelTest {
         val vm = ShareViewModel(
             sender = newSender(api, loader),
             attachmentLoader = loader,
+            target = ShareTarget.Explain,
             resolveStartupState = { ShareUiState.Ready(it) },
             ioDispatcher = StandardTestDispatcher(testScheduler),
             providedScope = this,
         )
         vm.onParseResult(ShareParseResult.Valid(textPayload))
-        advanceUntilIdle()
-
-        vm.onExplain()
         advanceUntilIdle()
         assertTrue(startEntered.isCompleted)
         assertEquals(ShareStage.Sending, (vm.state.value.uiState as ShareUiState.Ready).stage)
@@ -282,14 +362,12 @@ class ShareViewModelTest {
         val vm = ShareViewModel(
             sender = newSender(api, loader),
             attachmentLoader = loader,
+            target = ShareTarget.Explain,
             resolveStartupState = { ShareUiState.Ready(it) },
             ioDispatcher = StandardTestDispatcher(testScheduler),
             providedScope = this,
         )
         vm.onParseResult(ShareParseResult.Valid(textPayload))
-        advanceUntilIdle()
-
-        vm.onExplain()
         advanceUntilIdle()
         val failed = vm.state.value.uiState as ShareUiState.Ready
         assertTrue(failed.stage is ShareStage.Error)
@@ -313,14 +391,12 @@ class ShareViewModelTest {
         val vm = ShareViewModel(
             sender = newSender(api, loader),
             attachmentLoader = loader,
+            target = ShareTarget.Summarize,
             resolveStartupState = { ShareUiState.Ready(it) },
             ioDispatcher = StandardTestDispatcher(testScheduler),
             providedScope = this,
         )
         vm.onParseResult(ShareParseResult.Valid(textPayload))
-        advanceUntilIdle()
-
-        vm.onSummarize()
         advanceUntilIdle()
 
         val state = vm.state.value
@@ -337,6 +413,7 @@ class ShareViewModelTest {
         val vm = ShareViewModel(
             sender = newSender(api, loader),
             attachmentLoader = loader,
+            target = ShareTarget.Ask,
             resolveStartupState = { ShareUiState.Ready(it) },
             ioDispatcher = StandardTestDispatcher(testScheduler),
             providedScope = this,
@@ -344,7 +421,6 @@ class ShareViewModelTest {
         vm.onParseResult(ShareParseResult.Valid(textPayload))
         advanceUntilIdle()
 
-        vm.onAsk()
         assertEquals(ShareNavigation.OpenAskText("hello"), vm.state.value.navigation)
     }
 
@@ -355,6 +431,7 @@ class ShareViewModelTest {
         val vm = ShareViewModel(
             sender = newSender(api, loader),
             attachmentLoader = loader,
+            target = ShareTarget.Explain,
             resolveStartupState = { error("should not run") },
             ioDispatcher = StandardTestDispatcher(testScheduler),
             providedScope = this,

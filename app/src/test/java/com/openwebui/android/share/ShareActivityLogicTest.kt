@@ -86,24 +86,6 @@ class ShareActivityLogicTest {
     }
 
     @Test
-    fun `back actions match stage`() {
-        assertEquals(ShareBackAction.Cancel, backActionFor(ShareStage.Choose))
-        assertEquals(
-            ShareBackAction.GoTo(ShareStage.Choose),
-            backActionFor(ShareStage.Asking()),
-        )
-        assertEquals(
-            ShareBackAction.GoTo(ShareStage.Choose),
-            backActionFor(ShareStage.Asking("Type a question first.")),
-        )
-        assertEquals(ShareBackAction.Cancel, backActionFor(ShareStage.Sending))
-        assertEquals(
-            ShareBackAction.GoTo(ShareStage.Choose),
-            backActionFor(ShareStage.Error("Couldn't start")),
-        )
-    }
-
-    @Test
     fun `only started lifecycle states may launch main activity`() {
         assertTrue(shouldLaunchMain(Lifecycle.State.RESUMED))
         assertTrue(shouldLaunchMain(Lifecycle.State.STARTED))

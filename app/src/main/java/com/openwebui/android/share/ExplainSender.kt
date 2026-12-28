@@ -24,7 +24,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-/** What the user chose in the share sheet (R7, R18). */
+/** What the user chose from a share target or Ask question (R7, R18). */
 sealed interface ExplainMode {
     data object Explain : ExplainMode
     data object Summarize : ExplainMode

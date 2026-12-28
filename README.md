@@ -5,8 +5,8 @@ v0.14.x server in a phone app. It keeps Open WebUI's own web UI for chatting and
 two things a mobile browser does poorly:
 
 - **Reply notifications** when a reply finishes after you leave the app.
-- A **share-menu shortcut** to start a new chat from text, links, images or files with
-  **Explain** or **Ask**.
+- **Share-menu items** to start a new chat from text, links, images or files with
+  **Explain**, **Summarize**, or **Ask** directly from Android's share sheet.
 
 It talks to a stock Open WebUI server with no plugins or server-side changes.
 
@@ -32,7 +32,7 @@ Download the signed APK from the **Releases** page and install it on your device
 (allow installation from your browser or file manager), or install over ADB:
 
 ```bash
-adb install -r openwebui-android-1.2.2.apk
+adb install -r openwebui-android-1.3.0.apk
 ```
 
 ## Use
@@ -46,8 +46,9 @@ adb install -r openwebui-android-1.2.2.apk
 3. **Chat** — the full Open WebUI web UI runs in the app. Back navigates web history
    first; links to other sites open in your browser. File picker, camera, microphone,
    downloads, and copy/paste work as in the web UI.
-4. **Share into the app** — share text, a link, an image, a PDF or a document (or select
-   text and use **Process text**) and choose **Explain**, **Summarize**, or **Ask**:
+4. **Share into the app** — Android's share sheet (and the text-selection **Process
+   text** menu) lists **Explain**, **Summarize**, and **Ask** as three separate Open
+   WebUI items:
    - **Explain** starts a new chat with the content (attachments uploaded) and the
      Explain prompt (default asks for a factual, concise, easily understandable answer
      using bullet points and Markdown, plus the definition and etymology for a single
@@ -57,7 +58,8 @@ adb install -r openwebui-android-1.2.2.apk
    - **Ask** opens a new chat with text staged in the composer (or, for attachments, a
      short question box); the question is sent with the model Open WebUI would pick for
      a fresh chat.
-   - Cancelling backs out of the sheet.
+   - A small progress/error (or Ask question) sheet appears only when needed; Cancel
+     or Back closes it.
 5. **Notifications** — if a reply is still generating when you leave the app, a
    low-key "Waiting for reply" notice stays while the watcher runs, and a reply-ready
    notification (chat title + reply preview) or failure notice is posted when it
@@ -71,7 +73,7 @@ adb install -r openwebui-android-1.2.2.apk
 6. **Settings** — open the left drawer, tap your profile, and choose **Android App Settings**
    (just above **Settings**). Change the server (signs out and clears local data except the
    new server address), customize the **Explain** and **Summarize** prompts used by the
-   share sheet, toggle reply notifications, sign out (revokes the server session when
+   share targets, toggle reply notifications, sign out (revokes the server session when
    reachable and always clears local data), and view the app version.
 
 ## Privacy and security

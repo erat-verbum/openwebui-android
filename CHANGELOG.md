@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.0
+
+- Android's share sheet (and the text-selection Process text menu) now lists three
+  separate Open WebUI items — **Explain**, **Summarize**, and **Ask** — instead of one
+  item followed by an in-app mode chooser. Choosing an item goes straight to its action;
+  the sheet appears only for loading/sending progress, errors, Ask's question box for
+  attachments, or setup guidance.
+
 ## 1.2.2
 
 - Default Explain prompt now also asks for the definition and etymology when a single

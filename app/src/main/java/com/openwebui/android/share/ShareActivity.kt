@@ -25,10 +25,12 @@ import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch
 
 /**
- * Transparent share target (R6, R7, D5). Shows the Explain / Ask sheet and starts native sends
- * or hands off to [MainActivity] for Ask.
+ * Transparent share target (R6, R7, D5). The concrete subclasses map each Android share/Process
+ * text menu item to its action; this base starts native sends or hands off to [MainActivity].
  */
-class ShareActivity : ComponentActivity() {
+abstract class ShareActivity : ComponentActivity() {
+    abstract val shareTarget: ShareTarget
+
     private lateinit var viewModel: ShareViewModel
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -51,9 +53,6 @@ class ShareActivity : ComponentActivity() {
                     state = session.uiState,
                     question = session.question,
                     onQuestionChange = viewModel::onQuestionChange,
-                    onExplain = viewModel::onExplain,
-                    onSummarize = viewModel::onSummarize,
-                    onAsk = viewModel::onAsk,
                     onSendQuestion = viewModel::onSendQuestion,
                     onBack = viewModel::onBack,
                     onRetry = viewModel::onRetry,
@@ -139,6 +138,7 @@ class ShareActivity : ComponentActivity() {
                 return ShareViewModel(
                     sender = sender,
                     attachmentLoader = attachmentLoader,
+                    target = shareTarget,
                     resolveStartupState = { payload -> resolveStartupShareState(graph, payload) },
                 ) as T
             }
@@ -197,15 +197,3 @@ internal fun resolveShareUiState(
 
 internal fun blankQuestionStage(): ShareStage =
     ShareStage.Asking(error = PromptTemplates.BLANK_QUESTION)
-
-internal sealed interface ShareBackAction {
-    data class GoTo(val stage: ShareStage) : ShareBackAction
-    data object Cancel : ShareBackAction
-}
-
-internal fun backActionFor(stage: ShareStage): ShareBackAction = when (stage) {
-    ShareStage.Choose -> ShareBackAction.Cancel
-    is ShareStage.Asking -> ShareBackAction.GoTo(ShareStage.Choose)
-    ShareStage.Sending -> ShareBackAction.Cancel
-    is ShareStage.Error -> ShareBackAction.GoTo(ShareStage.Choose)
-}

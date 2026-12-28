@@ -45,13 +45,12 @@ sealed interface ShareUiState {
 
     data class Ready(
         val payload: SharePayload,
-        val stage: ShareStage = ShareStage.Choose,
+        val stage: ShareStage = ShareStage.Sending,
         val preview: AttachmentPreview? = null,
     ) : ShareUiState
 }
 
 sealed interface ShareStage {
-    data object Choose : ShareStage
     data class Asking(val error: String? = null) : ShareStage
     data object Sending : ShareStage
     data class Error(val message: String) : ShareStage
@@ -63,9 +62,6 @@ fun ShareSheet(
     state: ShareUiState,
     question: String,
     onQuestionChange: (String) -> Unit,
-    onExplain: () -> Unit,
-    onSummarize: () -> Unit,
-    onAsk: () -> Unit,
     onSendQuestion: (String) -> Unit,
     onBack: () -> Unit,
     onRetry: () -> Unit,
@@ -105,9 +101,6 @@ fun ShareSheet(
                         state = state,
                         question = question,
                         onQuestionChange = onQuestionChange,
-                        onExplain = onExplain,
-                        onSummarize = onSummarize,
-                        onAsk = onAsk,
                         onSendQuestion = onSendQuestion,
                         onBack = onBack,
                         onRetry = onRetry,
@@ -197,23 +190,12 @@ private fun ReadyContent(
     state: ShareUiState.Ready,
     question: String,
     onQuestionChange: (String) -> Unit,
-    onExplain: () -> Unit,
-    onSummarize: () -> Unit,
-    onAsk: () -> Unit,
     onSendQuestion: (String) -> Unit,
     onBack: () -> Unit,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
 ) {
     when (val stage = state.stage) {
-        ShareStage.Choose -> ChooseContent(
-            payload = state.payload,
-            preview = state.preview,
-            onExplain = onExplain,
-            onSummarize = onSummarize,
-            onAsk = onAsk,
-            onCancel = onCancel,
-        )
         is ShareStage.Asking -> AskingContent(
             payload = state.payload,
             preview = state.preview,
@@ -221,70 +203,10 @@ private fun ReadyContent(
             onQuestionChange = onQuestionChange,
             error = stage.error,
             onSendQuestion = onSendQuestion,
-            onBack = onBack,
             onCancel = onCancel,
         )
         ShareStage.Sending -> SendingContent(onCancel)
         is ShareStage.Error -> ErrorContent(stage.message, onRetry, onCancel)
-    }
-}
-
-@Composable
-private fun ChooseContent(
-    payload: SharePayload,
-    preview: AttachmentPreview?,
-    onExplain: () -> Unit,
-    onSummarize: () -> Unit,
-    onAsk: () -> Unit,
-    onCancel: () -> Unit,
-) {
-    Text("Share to Open WebUI", style = MaterialTheme.typography.titleLarge)
-    Spacer(Modifier.height(16.dp))
-    PreviewCard(payload, preview)
-    Spacer(Modifier.height(16.dp))
-    Text(
-        text = "Start a new chat with this content.",
-        style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-    )
-    Spacer(Modifier.height(12.dp))
-    Button(
-        onClick = onExplain,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .semantics { contentDescription = "Explain: start a chat with this content" },
-    ) {
-        Text("Explain")
-    }
-    Spacer(Modifier.height(8.dp))
-    OutlinedButton(
-        onClick = onSummarize,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .semantics { contentDescription = "Summarize: start a chat with a summary of this content" },
-    ) {
-        Text("Summarize")
-    }
-    Spacer(Modifier.height(8.dp))
-    OutlinedButton(
-        onClick = onAsk,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp)
-            .semantics { contentDescription = "Ask: open a new chat to write your own question" },
-    ) {
-        Text("Ask")
-    }
-    Spacer(Modifier.height(4.dp))
-    TextButton(
-        onClick = onCancel,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
-    ) {
-        Text("Cancel")
     }
 }
 
@@ -296,7 +218,6 @@ private fun AskingContent(
     onQuestionChange: (String) -> Unit,
     error: String?,
     onSendQuestion: (String) -> Unit,
-    onBack: () -> Unit,
     onCancel: () -> Unit,
 ) {
     Text("Ask about this file", style = MaterialTheme.typography.titleLarge)
@@ -324,14 +245,6 @@ private fun AskingContent(
         Text("Send")
     }
     Spacer(Modifier.height(4.dp))
-    TextButton(
-        onClick = onBack,
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = 48.dp),
-    ) {
-        Text("Back")
-    }
     TextButton(
         onClick = onCancel,
         modifier = Modifier

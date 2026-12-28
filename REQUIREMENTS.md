@@ -8,7 +8,7 @@
 
 - Keep the full Open WebUI chat experience in a phone app.
 - Tell me when a reply finishes after I leave the app.
-- Let me share text, links, images, or files into a new chat in one tap ("Explain") or with my own question ("Ask").
+- Let me share text, links, images, or files into a new chat in one tap ("Explain" or "Summarize") or with my own question ("Ask").
 - Sign in once and stay signed in.
 - No changes required to the Open WebUI server.
 
@@ -27,8 +27,8 @@
 
 ### Sharing from other apps
 
-- **R6 — Share target.** The app appears in Android's share sheet for text, links, images, and files (PDFs and documents), and in the text-selection "Process text" menu. One shared item per action in v1.
-- **R7 — Mode chooser.** After sharing, show a small sheet with **Explain**, **Summarize**, and **Ask**. The user can cancel. The sheet shows the shared content preview, including an attachment's name and size when available.
+- **R6 — Share targets.** The app appears in Android's share sheet as three separate items — **Explain**, **Summarize**, and **Ask** — for text, links, images, and files (PDFs and documents), and as those three choices in the text-selection "Process text" menu. Each item handles one shared item per action in v1.
+- **R7 — Direct share actions.** Choosing Explain, Summarize, or Ask in Android's share menu goes straight to that action without an in-app mode chooser. A small sheet is shown only when needed: progress while loading or sending, retry on failure, Ask's question box for attachments, or setup/invalid-content guidance. The user can cancel, and the sheet previews the shared content including an attachment's name and size when available.
 - **R8 — Explain.** One tap starts a new chat containing the shared content and an "explain this" prompt, then opens the chat so the user sees the reply arrive. Images and files are attached to the message; no typing is needed. If the app was backgrounded while the chat was being created, the chat is still saved and the reply notification (when enabled) can open it.
 - **R9 — Ask.** Opens a new chat with the shared content staged as context and the cursor in the message box, so the user writes and sends their own question in the normal Open WebUI composer. Where an image or file cannot be staged in the composer, show a short question box instead and send the question with the item attached.
 - **R10 — Model choice.** The app has no model setting. A chat started by Explain or Ask uses the same single model Open WebUI would pick for a fresh chat: the user's model preference in Open WebUI if one is set, otherwise the server's default model, otherwise the first available model. If a preference resolves to multiple models, the first is used; a model selected only inside a browser tab (not saved as the preference) is not mirrored. The user can change the model in the chat as usual.

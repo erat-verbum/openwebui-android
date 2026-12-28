@@ -36,6 +36,7 @@ internal data class ShareSessionState(
 internal class ShareViewModel(
     private val sender: ExplainSender,
     private val attachmentLoader: AttachmentLoader,
+    private val target: ShareTarget,
     private val resolveStartupState: suspend (SharePayload) -> ShareUiState,
     private val ioDispatcher: CoroutineDispatcher = Dispatchers.IO,
     private val providedScope: CoroutineScope? = null,
@@ -72,21 +73,21 @@ internal class ShareViewModel(
         _state.value = saved.copy(navigation = null)
     }
 
-    fun onExplain() {
-        launchSend(ExplainMode.Explain)
+    private fun launchTarget() {
+        when (target) {
+            ShareTarget.Explain -> launchSend(ExplainMode.Explain)
+            ShareTarget.Summarize -> launchSend(ExplainMode.Summarize)
+            ShareTarget.Ask -> launchAsk()
+        }
     }
 
-    fun onSummarize() {
-        launchSend(ExplainMode.Summarize)
-    }
-
-    fun onAsk() {
+    private fun launchAsk() {
         val current = _state.value
         val ready = current.uiState as? ShareUiState.Ready ?: return
-        if (ready.stage == ShareStage.Sending) return
         when (val content = ready.payload.content) {
             is SharedContent.Text -> {
                 _state.value = current.copy(
+                    uiState = ready.copy(stage = ShareStage.Asking()),
                     lastAttempt = null,
                     navigation = ShareNavigation.OpenAskText(content.text),
                 )
@@ -126,36 +127,12 @@ internal class ShareViewModel(
         val current = _state.value
         val ready = current.uiState as? ShareUiState.Ready ?: return
         if (ready.stage == ShareStage.Sending) return
-        val mode = current.lastAttempt
-        if (mode != null) {
-            launchSend(mode)
-        } else {
-            val stage = if (ready.payload.content is SharedContent.Attachment) {
-                ShareStage.Asking()
-            } else {
-                ShareStage.Choose
-            }
-            _state.value = current.copy(uiState = ready.copy(stage = stage))
-        }
+        val mode = current.lastAttempt ?: return
+        launchSend(mode)
     }
 
     fun onBack() {
-        val current = _state.value
-        val ready = current.uiState as? ShareUiState.Ready
-        if (ready == null) {
-            cancel()
-            return
-        }
-        when (val action = backActionFor(ready.stage)) {
-            ShareBackAction.Cancel -> cancel()
-            is ShareBackAction.GoTo -> {
-                _state.value = current.copy(
-                    uiState = ready.copy(stage = action.stage),
-                    lastAttempt = if (action.stage == ShareStage.Choose) null else current.lastAttempt,
-                    navigation = null,
-                )
-            }
-        }
+        cancel()
     }
 
     fun cancel() {
@@ -211,8 +188,15 @@ internal class ShareViewModel(
                 preview = described
             }
             _state.update {
-                it.copy(uiState = ShareUiState.Ready(payload = payload, preview = preview))
+                it.copy(
+                    uiState = ShareUiState.Ready(
+                        payload = payload,
+                        stage = ShareStage.Asking(),
+                        preview = preview,
+                    ),
+                )
             }
+            launchTarget()
         }
     }
 
@@ -315,7 +299,6 @@ internal fun saveShareSessionState(outState: Bundle, state: ShareSessionState) {
                 preview.sizeBytes?.let { outState.putLong(KEY_PREVIEW_SIZE, it) }
             }
             when (val stage = ui.stage) {
-                ShareStage.Choose -> outState.putString(KEY_STAGE, "choose")
                 is ShareStage.Asking -> {
                     outState.putString(KEY_STAGE, "asking")
                     outState.putString(KEY_STAGE_ERROR, stage.error)
@@ -364,7 +347,7 @@ internal fun restoreShareSessionState(saved: Bundle): ShareSessionState? {
                 "asking" -> ShareStage.Asking(saved.getString(KEY_STAGE_ERROR))
                 "sending" -> ShareStage.Error(INTERRUPTED_SEND_MESSAGE)
                 "error" -> ShareStage.Error(saved.getString(KEY_STAGE_ERROR).orEmpty())
-                else -> ShareStage.Choose
+                else -> ShareStage.Asking()
             }
             ShareUiState.Ready(payload = payload, stage = stage, preview = preview)
         }
