@@ -32,7 +32,7 @@ Download the signed APK from the **Releases** page and install it on your device
 (allow installation from your browser or file manager), or install over ADB:
 
 ```bash
-adb install -r openwebui-android-1.2.0.apk
+adb install -r openwebui-android-1.2.1.apk
 ```
 
 ## Use
@@ -48,9 +48,11 @@ adb install -r openwebui-android-1.2.0.apk
    downloads, and copy/paste work as in the web UI.
 4. **Share into the app** — share text, a link, an image, a PDF or a document (or select
    text and use **Process text**) and choose **Explain**, **Summarize**, or **Ask**:
-   - **Explain** starts a new chat with the content (attachments uploaded) and your
-     "explain this" prompt, then opens it.
-   - **Summarize** starts a new chat with the content and your "summarize this" prompt.
+   - **Explain** starts a new chat with the content (attachments uploaded) and the
+     Explain prompt (default asks for a factual, concise, easily understandable answer
+     using bullet points and Markdown), then opens it.
+   - **Summarize** starts a new chat with the content and the Summarize prompt (same
+     default style). Both prompts are customizable in Settings.
    - **Ask** opens a new chat with text staged in the composer (or, for attachments, a
      short question box); the question is sent with the model Open WebUI would pick for
      a fresh chat.

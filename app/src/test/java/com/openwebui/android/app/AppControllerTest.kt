@@ -14,6 +14,7 @@ import com.openwebui.android.net.ServerCheckResult
 import com.openwebui.android.net.UploadedFile
 import com.openwebui.android.notify.PendingChatTracker
 import com.openwebui.android.notify.ReplyOutcome
+import com.openwebui.android.share.PromptTemplates
 import com.openwebui.android.notify.ReplyWatchStarter
 import com.openwebui.android.ui.SettingsUiState
 import com.openwebui.android.ui.SetupUiState
@@ -549,8 +550,8 @@ class AppControllerTest {
         assertEquals("1.0.0", settings.appVersion)
         assertFalse(settings.nativeFeaturesAvailable)
         assertTrue(settings.nativeFeaturesMessage!!.contains("0.13.0"))
-        assertEquals("Explain this", settings.explainPrompt)
-        assertEquals("Summarize this", settings.summarizePrompt)
+        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, settings.explainPrompt)
+        assertEquals(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT, settings.summarizePrompt)
     }
 
     @Test
@@ -562,8 +563,8 @@ class AppControllerTest {
         h.controller.onOpenSettings()
         advanceUntilIdle()
 
-        assertEquals("Explain this", h.controller.state.value.settings.explainPrompt)
-        assertEquals("Summarize this", h.controller.state.value.settings.summarizePrompt)
+        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, h.controller.state.value.settings.explainPrompt)
+        assertEquals(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT, h.controller.state.value.settings.summarizePrompt)
 
         h.controller.onExplainPromptChange("  Explain like I'm five:  ")
         advanceUntilIdle()
@@ -579,7 +580,7 @@ class AppControllerTest {
 
         // Clearing a field stores null so the default is shown again when reopening Settings.
         h.controller.onExplainPromptChange("   ")
-        h.controller.onSummarizePromptChange("Summarize this")
+        h.controller.onSummarizePromptChange(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT)
         advanceUntilIdle()
         assertNull(h.settingsStore.state.value.explainPrompt)
         assertNull(h.settingsStore.state.value.summarizePrompt)
@@ -587,8 +588,8 @@ class AppControllerTest {
         h.controller.onSettingsBack()
         h.controller.onOpenSettings()
         advanceUntilIdle()
-        assertEquals("Explain this", h.controller.state.value.settings.explainPrompt)
-        assertEquals("Summarize this", h.controller.state.value.settings.summarizePrompt)
+        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, h.controller.state.value.settings.explainPrompt)
+        assertEquals(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT, h.controller.state.value.settings.summarizePrompt)
     }
 
     @Test

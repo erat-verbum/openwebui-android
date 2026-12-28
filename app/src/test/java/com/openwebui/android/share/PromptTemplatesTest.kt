@@ -8,9 +8,28 @@ import org.junit.Test
 
 class PromptTemplatesTest {
     @Test
+    fun `default prompts require factual concise understandable bulleted markdown`() {
+        for (prompt in listOf(
+            PromptTemplates.DEFAULT_EXPLAIN_PROMPT,
+            PromptTemplates.DEFAULT_SUMMARIZE_PROMPT,
+        )) {
+            assertTrue(prompt, prompt.contains("factual"))
+            assertTrue(prompt, prompt.contains("concise"))
+            assertTrue(prompt, prompt.contains("easily understandable"))
+            assertTrue(prompt, prompt.contains("bullet points"))
+            assertTrue(prompt, prompt.contains("Markdown"))
+        }
+        assertTrue(PromptTemplates.DEFAULT_EXPLAIN_PROMPT.startsWith("Explain this"))
+        assertTrue(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT.startsWith("Summarize this"))
+    }
+
+    @Test
     fun `explain text includes default instruction and shared text`() {
         val prompt = PromptTemplates.explain("Open WebUI is a chat interface.")
-        assertEquals("Explain this\n\nOpen WebUI is a chat interface.", prompt)
+        assertEquals(
+            "${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}\n\nOpen WebUI is a chat interface.",
+            prompt,
+        )
     }
 
     @Test
@@ -22,16 +41,16 @@ class PromptTemplatesTest {
 
     @Test
     fun `explain blank text still has instruction`() {
-        assertEquals("Explain this", PromptTemplates.explain("   "))
-        assertEquals("Explain this", PromptTemplates.explain(null))
+        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.explain("   "))
+        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.explain(null))
     }
 
     @Test
     fun `explain with attachment uses default prompt and optional caption`() {
-        assertEquals("Explain this", PromptTemplates.explainWithAttachment(null))
-        assertEquals("Explain this", PromptTemplates.explainWithAttachment("   "))
+        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.explainWithAttachment(null))
+        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.explainWithAttachment("   "))
         assertEquals(
-            "Explain this\n\nFocus on section 2",
+            "${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}\n\nFocus on section 2",
             PromptTemplates.explainWithAttachment("  Focus on section 2  "),
         )
     }
@@ -54,19 +73,28 @@ class PromptTemplatesTest {
 
     @Test
     fun `blank custom prompt falls back to default`() {
-        assertEquals("Explain this", PromptTemplates.resolveExplainPrompt("   "))
-        assertEquals("Explain this", PromptTemplates.resolveExplainPrompt(null))
-        assertEquals("Explain this\n\nbody", PromptTemplates.explain("body", "  "))
-        assertEquals("Summarize this", PromptTemplates.resolveSummarizePrompt(""))
-        assertEquals("Summarize this\n\nbody", PromptTemplates.summarize("body", ""))
+        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.resolveExplainPrompt("   "))
+        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.resolveExplainPrompt(null))
+        assertEquals(
+            "${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}\n\nbody",
+            PromptTemplates.explain("body", "  "),
+        )
+        assertEquals(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT, PromptTemplates.resolveSummarizePrompt(""))
+        assertEquals(
+            "${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}\n\nbody",
+            PromptTemplates.summarize("body", ""),
+        )
     }
 
     @Test
     fun `summarize uses its own default and custom prompt`() {
-        assertEquals("Summarize this\n\nLong text", PromptTemplates.summarize(" Long text "))
-        assertEquals("Summarize this", PromptTemplates.summarizeWithAttachment(null))
         assertEquals(
-            "Summarize this\n\ncaption",
+            "${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}\n\nLong text",
+            PromptTemplates.summarize(" Long text "),
+        )
+        assertEquals(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT, PromptTemplates.summarizeWithAttachment(null))
+        assertEquals(
+            "${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}\n\ncaption",
             PromptTemplates.summarizeWithAttachment(" caption "),
         )
         assertEquals(

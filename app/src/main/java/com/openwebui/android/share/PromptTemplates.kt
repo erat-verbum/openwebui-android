@@ -9,8 +9,12 @@ data class SharePrompts(
 /** User message wording for shared content (R8, R18, D5). */
 object PromptTemplates {
     const val BLANK_QUESTION = "Type a question first."
-    const val DEFAULT_EXPLAIN_PROMPT = "Explain this"
-    const val DEFAULT_SUMMARIZE_PROMPT = "Summarize this"
+    const val DEFAULT_EXPLAIN_PROMPT =
+        "Explain this. Be factual, concise, and easily understandable. " +
+            "Use bullet points and Markdown formatting."
+    const val DEFAULT_SUMMARIZE_PROMPT =
+        "Summarize this. Be factual, concise, and easily understandable. " +
+            "Use bullet points and Markdown formatting."
 
     fun resolveExplainPrompt(custom: String?): String =
         cleanPrompt(custom) ?: DEFAULT_EXPLAIN_PROMPT

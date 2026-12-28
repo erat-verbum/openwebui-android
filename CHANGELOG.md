@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.1
+
+- Default Explain and Summarize prompts now ask the model to be factual, concise, and
+  easily understandable, using bullet points and Markdown formatting.
+
 ## 1.2.0
 
 - App launcher icon now matches Open WebUI's icon (white background with the black

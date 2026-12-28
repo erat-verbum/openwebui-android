@@ -956,7 +956,7 @@ class ExplainSenderTest {
 
         assertEquals(SendResult.Success("chat-1"), result)
         val request = f.api.startCalls.single().second
-        assertEquals("Summarize this\n\nA long shared article.", request.userMessage.content)
+        assertEquals("${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}\n\nA long shared article.", request.userMessage.content)
         assertNull(request.userMessage.files)
         assertEquals(listOf("chat-1" to ""), f.tracker.tracked)
         assertEquals(1, f.watch.starts)
@@ -973,7 +973,7 @@ class ExplainSenderTest {
 
         assertEquals(SendResult.Success("chat-1"), result)
         val request = f.api.startCalls.single().second
-        assertEquals("Summarize this\n\nKeep it short", request.userMessage.content)
+        assertEquals("${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}\n\nKeep it short", request.userMessage.content)
         assertEquals(1, request.userMessage.files!!.size)
         assertEquals(1, request.files!!.size)
     }
@@ -1022,7 +1022,7 @@ class ExplainSenderTest {
         )
         assertEquals(SendResult.Success("chat-1"), fallback)
         assertEquals(
-            "Summarize this\n\nFallback content",
+            "${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}\n\nFallback content",
             f3.api.startCalls.single().second.userMessage.content,
         )
     }
@@ -1039,7 +1039,7 @@ class ExplainSenderTest {
         )
         assertEquals(SendResult.Success("chat-1"), result)
         assertEquals(
-            "Explain this\n\nSome content",
+            "${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}\n\nSome content",
             f.api.startCalls.single().second.userMessage.content,
         )
     }
