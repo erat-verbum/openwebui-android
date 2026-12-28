@@ -36,6 +36,8 @@ class DataStoreSettingsStore(
                 serverUrl = preferences[KEY_SERVER_URL],
                 notificationsEnabled = preferences[KEY_NOTIFICATIONS_ENABLED] ?: true,
                 nativeFeaturesAvailable = preferences[KEY_NATIVE_FEATURES_AVAILABLE] ?: true,
+                explainPrompt = preferences[KEY_EXPLAIN_PROMPT],
+                summarizePrompt = preferences[KEY_SUMMARIZE_PROMPT],
             )
         }
         .first()
@@ -55,9 +57,22 @@ class DataStoreSettingsStore(
         dataStore.edit { preferences -> preferences[KEY_NATIVE_FEATURES_AVAILABLE] = available }
     }
 
+    override suspend fun setSharePrompts(explainPrompt: String?, summarizePrompt: String?) {
+        val explain = explainPrompt?.trim()?.takeIf { it.isNotEmpty() }
+        val summarize = summarizePrompt?.trim()?.takeIf { it.isNotEmpty() }
+        dataStore.edit { preferences ->
+            if (explain == null) preferences.remove(KEY_EXPLAIN_PROMPT)
+            else preferences[KEY_EXPLAIN_PROMPT] = explain
+            if (summarize == null) preferences.remove(KEY_SUMMARIZE_PROMPT)
+            else preferences[KEY_SUMMARIZE_PROMPT] = summarize
+        }
+    }
+
     override suspend fun clearExceptServer() {
         dataStore.edit { preferences ->
             preferences.remove(KEY_NOTIFICATIONS_ENABLED)
+            preferences.remove(KEY_EXPLAIN_PROMPT)
+            preferences.remove(KEY_SUMMARIZE_PROMPT)
         }
     }
 
@@ -65,5 +80,7 @@ class DataStoreSettingsStore(
         val KEY_SERVER_URL = stringPreferencesKey("server_url")
         val KEY_NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
         val KEY_NATIVE_FEATURES_AVAILABLE = booleanPreferencesKey("native_features_available")
+        val KEY_EXPLAIN_PROMPT = stringPreferencesKey("explain_prompt")
+        val KEY_SUMMARIZE_PROMPT = stringPreferencesKey("summarize_prompt")
     }
 }

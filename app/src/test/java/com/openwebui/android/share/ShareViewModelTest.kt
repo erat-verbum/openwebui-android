@@ -307,6 +307,30 @@ class ShareViewModelTest {
     }
 
     @Test
+    fun `summarize starts native send and navigates to chat`() = runTest {
+        val loader = FakeLoader()
+        val api = FakeApi()
+        val vm = ShareViewModel(
+            sender = newSender(api, loader),
+            attachmentLoader = loader,
+            resolveStartupState = { ShareUiState.Ready(it) },
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            providedScope = this,
+        )
+        vm.onParseResult(ShareParseResult.Valid(textPayload))
+        advanceUntilIdle()
+
+        vm.onSummarize()
+        advanceUntilIdle()
+
+        val state = vm.state.value
+        assertEquals(ShareNavigation.OpenChat("chat-1"), state.navigation)
+        assertEquals(ExplainMode.Summarize, state.lastAttempt)
+        assertEquals(ShareStage.Sending, (state.uiState as ShareUiState.Ready).stage)
+        assertEquals(1, api.startCalls)
+    }
+
+    @Test
     fun `ask text navigates with prefill text`() = runTest {
         val loader = FakeLoader()
         val api = FakeApi()

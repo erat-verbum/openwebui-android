@@ -24,15 +24,25 @@ class SettingsStoreTest {
         assertNull(initial.serverUrl)
         assertTrue(initial.notificationsEnabled)
         assertTrue(initial.nativeFeaturesAvailable)
+        assertNull(initial.explainPrompt)
+        assertNull(initial.summarizePrompt)
 
         store.setServerUrl("https://chat.example.com/")
         store.setNotificationsEnabled(false)
         store.setNativeFeaturesAvailable(false)
+        store.setSharePrompts("Explain simply:", "Summarize in 3 bullets:")
 
         val saved = store.current()
         assertEquals("https://chat.example.com", saved.serverUrl)
         assertFalse(saved.notificationsEnabled)
         assertFalse(saved.nativeFeaturesAvailable)
+        assertEquals("Explain simply:", saved.explainPrompt)
+        assertEquals("Summarize in 3 bullets:", saved.summarizePrompt)
+
+        store.setSharePrompts(null, "  Keep summary  ")
+        val partial = store.current()
+        assertNull(partial.explainPrompt)
+        assertEquals("Keep summary", partial.summarizePrompt)
 
         store.clearExceptServer()
 
@@ -40,6 +50,8 @@ class SettingsStoreTest {
         assertEquals("https://chat.example.com", cleared.serverUrl)
         assertTrue(cleared.notificationsEnabled)
         assertFalse(cleared.nativeFeaturesAvailable)
+        assertNull(cleared.explainPrompt)
+        assertNull(cleared.summarizePrompt)
 
         store.setNativeFeaturesAvailable(true)
         assertTrue(store.current().nativeFeaturesAvailable)

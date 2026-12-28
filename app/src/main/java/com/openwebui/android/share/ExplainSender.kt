@@ -24,9 +24,10 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.put
 
-/** What the user chose in the share sheet (R7). */
+/** What the user chose in the share sheet (R7, R18). */
 sealed interface ExplainMode {
     data object Explain : ExplainMode
+    data object Summarize : ExplainMode
     data class Question(val question: String) : ExplainMode
 }
 
@@ -52,6 +53,7 @@ class ExplainSender(
     private val pollTimeoutMillis: Long = POLL_TIMEOUT_MILLIS,
     private val canWatchReplies: suspend () -> Boolean = { true },
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000L },
+    private val promptProvider: suspend () -> SharePrompts = { SharePrompts() },
 ) {
     suspend fun send(
         content: SharedContent,
@@ -71,10 +73,11 @@ class ExplainSender(
         sharedText: String?,
     ): SendResult {
         val question = when (mode) {
-            ExplainMode.Explain -> null
+            ExplainMode.Explain, ExplainMode.Summarize -> null
             is ExplainMode.Question -> PromptTemplates.cleanQuestion(mode.question)
                 ?: return SendResult.Failure(PromptTemplates.BLANK_QUESTION)
         }
+        val prompts = if (mode is ExplainMode.Question) SharePrompts() else loadSharePrompts()
 
         val model = modelProvider.resolve()
             ?: return SendResult.Failure("No model is available on the server.")
@@ -116,11 +119,15 @@ class ExplainSender(
 
         val messageContent = when (content) {
             is SharedContent.Text -> when (mode) {
-                ExplainMode.Explain -> PromptTemplates.explain(content.text)
+                ExplainMode.Explain -> PromptTemplates.explain(content.text, prompts.explain)
+                ExplainMode.Summarize -> PromptTemplates.summarize(content.text, prompts.summarize)
                 is ExplainMode.Question -> question!!
             }
             is SharedContent.Attachment -> when (mode) {
-                ExplainMode.Explain -> PromptTemplates.explainWithAttachment(sharedText)
+                ExplainMode.Explain ->
+                    PromptTemplates.explainWithAttachment(sharedText, prompts.explain)
+                ExplainMode.Summarize ->
+                    PromptTemplates.summarizeWithAttachment(sharedText, prompts.summarize)
                 is ExplainMode.Question -> PromptTemplates.askWithAttachment(question!!, sharedText)
             }
         }
@@ -150,6 +157,15 @@ class ExplainSender(
         }
         return SendResult.Success(chatId)
     }
+
+    private suspend fun loadSharePrompts(): SharePrompts =
+        try {
+            promptProvider()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Throwable) {
+            SharePrompts()
+        }
 
     private suspend fun repliesCanBeWatched(): Boolean =
         try {

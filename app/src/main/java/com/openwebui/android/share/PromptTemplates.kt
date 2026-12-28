@@ -1,22 +1,42 @@
 package com.openwebui.android.share
 
-/** User message wording for shared content (R8, D5). */
+/** Custom share-menu prompts stored in settings; null/blank means use the default. */
+data class SharePrompts(
+    val explain: String? = null,
+    val summarize: String? = null,
+)
+
+/** User message wording for shared content (R8, R18, D5). */
 object PromptTemplates {
     const val BLANK_QUESTION = "Type a question first."
+    const val DEFAULT_EXPLAIN_PROMPT = "Explain this"
+    const val DEFAULT_SUMMARIZE_PROMPT = "Summarize this"
 
-    fun explain(text: String?): String {
+    fun resolveExplainPrompt(custom: String?): String =
+        cleanPrompt(custom) ?: DEFAULT_EXPLAIN_PROMPT
+
+    fun resolveSummarizePrompt(custom: String?): String =
+        cleanPrompt(custom) ?: DEFAULT_SUMMARIZE_PROMPT
+
+    private fun cleanPrompt(prompt: String?): String? =
+        prompt?.trim()?.takeIf { it.isNotEmpty() }
+
+    private fun promptWithContent(prompt: String, text: String?): String {
         val shared = text?.trim().orEmpty()
-        return if (shared.isEmpty()) "Explain this." else "Explain this:\n\n$shared"
+        return if (shared.isEmpty()) prompt else "$prompt\n\n$shared"
     }
 
-    fun explainWithAttachment(text: String?): String {
-        val shared = text?.trim().orEmpty()
-        return if (shared.isEmpty()) {
-            "Explain this attached file. Say what it is and summarize the key points."
-        } else {
-            "Explain this attached file:\n\n$shared"
-        }
-    }
+    fun explain(text: String?, prompt: String? = null): String =
+        promptWithContent(resolveExplainPrompt(prompt), text)
+
+    fun explainWithAttachment(text: String?, prompt: String? = null): String =
+        promptWithContent(resolveExplainPrompt(prompt), text)
+
+    fun summarize(text: String?, prompt: String? = null): String =
+        promptWithContent(resolveSummarizePrompt(prompt), text)
+
+    fun summarizeWithAttachment(text: String?, prompt: String? = null): String =
+        promptWithContent(resolveSummarizePrompt(prompt), text)
 
     /** Trims the shared caption, if any, into the user's question for an attached item. */
     fun askWithAttachment(question: String, sharedText: String?): String {

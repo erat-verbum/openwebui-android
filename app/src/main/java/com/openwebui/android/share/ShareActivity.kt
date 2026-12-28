@@ -52,6 +52,7 @@ class ShareActivity : ComponentActivity() {
                     question = session.question,
                     onQuestionChange = viewModel::onQuestionChange,
                     onExplain = viewModel::onExplain,
+                    onSummarize = viewModel::onSummarize,
                     onAsk = viewModel::onAsk,
                     onSendQuestion = viewModel::onSendQuestion,
                     onBack = viewModel::onBack,
@@ -126,6 +127,13 @@ class ShareActivity : ComponentActivity() {
                     canWatchReplies = {
                         val settings = graph.settingsStore.current()
                         settings.notificationsEnabled && settings.nativeFeaturesAvailable
+                    },
+                    promptProvider = {
+                        val settings = graph.settingsStore.current()
+                        SharePrompts(
+                            explain = settings.explainPrompt,
+                            summarize = settings.summarizePrompt,
+                        )
                     },
                 )
                 return ShareViewModel(

@@ -34,6 +34,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
@@ -53,6 +54,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.openwebui.android.share.PromptTemplates
 
 /**
  * Presentational state for Settings (R3, R15, R17, D2).
@@ -72,6 +74,8 @@ data class SettingsUiState(
     val nativeFeaturesMessage: String? = null,
     val busy: Boolean = false,
     val notificationPermissionGranted: Boolean = true,
+    val explainPrompt: String = PromptTemplates.DEFAULT_EXPLAIN_PROMPT,
+    val summarizePrompt: String = PromptTemplates.DEFAULT_SUMMARIZE_PROMPT,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -83,6 +87,8 @@ fun SettingsScreen(
     onNotificationsChange: (Boolean) -> Unit,
     onSignOut: () -> Unit,
     onRequestNotificationPermission: () -> Unit = {},
+    onExplainPromptChange: (String) -> Unit = {},
+    onSummarizePromptChange: (String) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
@@ -170,6 +176,40 @@ fun SettingsScreen(
                     ) {
                         Text("Change server")
                     }
+                }
+
+                SettingsSection(title = "Share menu") {
+                    Text(
+                        text = "Prompts sent when you choose Explain or Summarize from the share sheet. " +
+                            "Shared text or a file caption is appended below the prompt; attachments are " +
+                            "uploaded with it. Leave a field blank to use its default.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Spacer(Modifier.height(12.dp))
+                    OutlinedTextField(
+                        value = state.explainPrompt,
+                        onValueChange = onExplainPromptChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !state.busy && state.nativeFeaturesAvailable,
+                        label = { Text("Explain prompt") },
+                        placeholder = { Text(PromptTemplates.DEFAULT_EXPLAIN_PROMPT) },
+                        supportingText = { Text("Default: ${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}") },
+                        minLines = 2,
+                        maxLines = 4,
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    OutlinedTextField(
+                        value = state.summarizePrompt,
+                        onValueChange = onSummarizePromptChange,
+                        modifier = Modifier.fillMaxWidth(),
+                        enabled = !state.busy && state.nativeFeaturesAvailable,
+                        label = { Text("Summarize prompt") },
+                        placeholder = { Text(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT) },
+                        supportingText = { Text("Default: ${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}") },
+                        minLines = 2,
+                        maxLines = 4,
+                    )
                 }
 
                 SettingsSection(title = "Notifications") {

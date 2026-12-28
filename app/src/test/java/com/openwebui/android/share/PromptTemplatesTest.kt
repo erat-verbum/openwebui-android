@@ -8,10 +8,9 @@ import org.junit.Test
 
 class PromptTemplatesTest {
     @Test
-    fun `explain text includes instruction and shared text`() {
+    fun `explain text includes default instruction and shared text`() {
         val prompt = PromptTemplates.explain("Open WebUI is a chat interface.")
-        assertTrue(prompt.contains("Explain this"))
-        assertTrue(prompt.contains("Open WebUI is a chat interface."))
+        assertEquals("Explain this\n\nOpen WebUI is a chat interface.", prompt)
     }
 
     @Test
@@ -23,24 +22,61 @@ class PromptTemplatesTest {
 
     @Test
     fun `explain blank text still has instruction`() {
-        val prompt = PromptTemplates.explain("   ")
-        assertTrue(prompt.contains("Explain this"))
+        assertEquals("Explain this", PromptTemplates.explain("   "))
+        assertEquals("Explain this", PromptTemplates.explain(null))
     }
 
     @Test
-    fun `explain with attachment and no text reads naturally`() {
-        val prompt = PromptTemplates.explainWithAttachment(null)
-        assertTrue(prompt.contains("Explain this"))
-        assertTrue(prompt.contains("attached", ignoreCase = true))
-        assertFalse(prompt.contains("null"))
+    fun `explain with attachment uses default prompt and optional caption`() {
+        assertEquals("Explain this", PromptTemplates.explainWithAttachment(null))
+        assertEquals("Explain this", PromptTemplates.explainWithAttachment("   "))
+        assertEquals(
+            "Explain this\n\nFocus on section 2",
+            PromptTemplates.explainWithAttachment("  Focus on section 2  "),
+        )
     }
 
     @Test
-    fun `explain with attachment includes shared text when present`() {
-        val prompt = PromptTemplates.explainWithAttachment("Focus on section 2")
-        assertTrue(prompt.contains("Explain this"))
-        assertTrue(prompt.contains("attached", ignoreCase = true))
-        assertTrue(prompt.contains("Focus on section 2"))
+    fun `custom explain prompt replaces default and keeps shared text below it`() {
+        assertEquals(
+            "Explain this for a 10 year old:\n\nShared body",
+            PromptTemplates.explain("Shared body", "  Explain this for a 10 year old:  "),
+        )
+        assertEquals(
+            "Explain this for a 10 year old:",
+            PromptTemplates.explainWithAttachment(null, "Explain this for a 10 year old:"),
+        )
+        assertEquals(
+            "Explain this for a 10 year old:\n\ncaption",
+            PromptTemplates.explainWithAttachment("caption", "Explain this for a 10 year old:"),
+        )
+    }
+
+    @Test
+    fun `blank custom prompt falls back to default`() {
+        assertEquals("Explain this", PromptTemplates.resolveExplainPrompt("   "))
+        assertEquals("Explain this", PromptTemplates.resolveExplainPrompt(null))
+        assertEquals("Explain this\n\nbody", PromptTemplates.explain("body", "  "))
+        assertEquals("Summarize this", PromptTemplates.resolveSummarizePrompt(""))
+        assertEquals("Summarize this\n\nbody", PromptTemplates.summarize("body", ""))
+    }
+
+    @Test
+    fun `summarize uses its own default and custom prompt`() {
+        assertEquals("Summarize this\n\nLong text", PromptTemplates.summarize(" Long text "))
+        assertEquals("Summarize this", PromptTemplates.summarizeWithAttachment(null))
+        assertEquals(
+            "Summarize this\n\ncaption",
+            PromptTemplates.summarizeWithAttachment(" caption "),
+        )
+        assertEquals(
+            "Give me 3 bullets:\n\nLong text",
+            PromptTemplates.summarize("Long text", "Give me 3 bullets:"),
+        )
+        assertEquals(
+            "Give me 3 bullets:\n\ncaption",
+            PromptTemplates.summarizeWithAttachment("caption", "Give me 3 bullets:"),
+        )
     }
 
     @Test
@@ -63,5 +99,4 @@ class PromptTemplatesTest {
         assertEquals("What is this?", PromptTemplates.askWithAttachment("What is this?", null))
         assertEquals("What is this?", PromptTemplates.askWithAttachment("What is this?", "   "))
     }
-
 }

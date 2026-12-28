@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0
+
+- App launcher icon now matches Open WebUI's icon (white background with the black
+  OI mark, adaptive + monochrome + legacy PNG mipmaps).
+- Added **Summarize** to the share sheet alongside Explain and Ask.
+- Added Settings → **Share menu** with customizable Explain and Summarize prompts;
+  shared text or a file caption is appended below the prompt, attachments are sent
+  with it, and clearing a prompt restores its default.
+
 ## 1.1.0
 
 - Moved Android settings into Open WebUI's left-drawer profile menu: **Android App

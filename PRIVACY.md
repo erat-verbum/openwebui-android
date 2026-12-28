@@ -6,7 +6,8 @@ does not communicate with any server other than the one you configure.
 
 ## What the app handles
 
-- **Server address and preferences** — stored locally on your device (DataStore).
+- **Server address and preferences** — stored locally on your device (DataStore),
+  including any custom Explain/Summarize share prompts you enter in Settings.
 - **Account email and password** — used only to sign in to your Open WebUI server.
   The password is not stored. After sign-in, the app keeps the server-issued session
   tokens encrypted with Android Keystore (AES-GCM).

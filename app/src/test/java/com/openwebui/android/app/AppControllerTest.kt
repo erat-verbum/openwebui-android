@@ -59,7 +59,18 @@ class AppControllerTest {
 
         override suspend fun clearExceptServer() {
             clearExceptServerCalls++
-            state.value = state.value.copy(notificationsEnabled = true)
+            state.value = state.value.copy(
+                notificationsEnabled = true,
+                explainPrompt = null,
+                summarizePrompt = null,
+            )
+        }
+
+        override suspend fun setSharePrompts(explainPrompt: String?, summarizePrompt: String?) {
+            state.value = state.value.copy(
+                explainPrompt = explainPrompt,
+                summarizePrompt = summarizePrompt,
+            )
         }
     }
 
@@ -538,6 +549,66 @@ class AppControllerTest {
         assertEquals("1.0.0", settings.appVersion)
         assertFalse(settings.nativeFeaturesAvailable)
         assertTrue(settings.nativeFeaturesMessage!!.contains("0.13.0"))
+        assertEquals("Explain this", settings.explainPrompt)
+        assertEquals("Summarize this", settings.summarizePrompt)
+    }
+
+    @Test
+    fun settingsShowsAndPersistsSharePromptCustomization() = runTest {
+        val h = Harness(this, AppSettings(serverUrl = "https://chat.example.com"))
+        h.authRepository.isSignedIn.value = true
+        h.controller.start()
+        advanceUntilIdle()
+        h.controller.onOpenSettings()
+        advanceUntilIdle()
+
+        assertEquals("Explain this", h.controller.state.value.settings.explainPrompt)
+        assertEquals("Summarize this", h.controller.state.value.settings.summarizePrompt)
+
+        h.controller.onExplainPromptChange("  Explain like I'm five:  ")
+        advanceUntilIdle()
+        assertEquals("  Explain like I'm five:  ", h.controller.state.value.settings.explainPrompt)
+        assertEquals("Explain like I'm five:", h.settingsStore.state.value.explainPrompt)
+        assertNull(h.settingsStore.state.value.summarizePrompt)
+
+        h.controller.onSummarizePromptChange("Summarize in three bullets:")
+        advanceUntilIdle()
+        assertEquals("Summarize in three bullets:", h.controller.state.value.settings.summarizePrompt)
+        assertEquals("Explain like I'm five:", h.settingsStore.state.value.explainPrompt)
+        assertEquals("Summarize in three bullets:", h.settingsStore.state.value.summarizePrompt)
+
+        // Clearing a field stores null so the default is shown again when reopening Settings.
+        h.controller.onExplainPromptChange("   ")
+        h.controller.onSummarizePromptChange("Summarize this")
+        advanceUntilIdle()
+        assertNull(h.settingsStore.state.value.explainPrompt)
+        assertNull(h.settingsStore.state.value.summarizePrompt)
+
+        h.controller.onSettingsBack()
+        h.controller.onOpenSettings()
+        advanceUntilIdle()
+        assertEquals("Explain this", h.controller.state.value.settings.explainPrompt)
+        assertEquals("Summarize this", h.controller.state.value.settings.summarizePrompt)
+    }
+
+    @Test
+    fun settingsCustomPromptsWithInitialValuesShowStoredPrompts() = runTest {
+        val h = Harness(
+            this,
+            AppSettings(
+                serverUrl = "https://chat.example.com",
+                explainPrompt = "Explain simply:",
+                summarizePrompt = "TL;DR:",
+            ),
+        )
+        h.authRepository.isSignedIn.value = true
+        h.controller.start()
+        advanceUntilIdle()
+        h.controller.onOpenSettings()
+        advanceUntilIdle()
+
+        assertEquals("Explain simply:", h.controller.state.value.settings.explainPrompt)
+        assertEquals("TL;DR:", h.controller.state.value.settings.summarizePrompt)
     }
 
     @Test
@@ -573,6 +644,8 @@ class AppControllerTest {
             AppSettings(
                 serverUrl = "https://chat.example.com",
                 notificationsEnabled = true,
+                explainPrompt = "Explain simply:",
+                summarizePrompt = "TL;DR:",
             ),
         )
         h.authRepository.isSignedIn.value = true
@@ -592,6 +665,8 @@ class AppControllerTest {
         assertEquals(1, h.clearAllNotifications)
         assertEquals(Screen.SIGN_IN, h.controller.state.value.screen)
         assertEquals("https://chat.example.com", h.settingsStore.state.value.serverUrl)
+        assertNull(h.settingsStore.state.value.explainPrompt)
+        assertNull(h.settingsStore.state.value.summarizePrompt)
     }
 
     @Test

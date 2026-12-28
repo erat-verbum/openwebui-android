@@ -10,6 +10,7 @@ import com.openwebui.android.net.ServerCheckResult
 import com.openwebui.android.net.ServerUrl
 import com.openwebui.android.notify.PendingChat
 import com.openwebui.android.notify.PendingChatTracker
+import com.openwebui.android.share.PromptTemplates
 import com.openwebui.android.ui.SettingsUiState
 import com.openwebui.android.ui.SetupUiState
 import com.openwebui.android.ui.SignInUiState
@@ -495,7 +496,11 @@ class AppController(
         webActions.destroyWebView()
         clearAllNotifications()
         settingsStore.clearExceptServer()
-        currentSettings = currentSettings.copy(notificationsEnabled = true)
+        currentSettings = currentSettings.copy(
+            notificationsEnabled = true,
+            explainPrompt = null,
+            summarizePrompt = null,
+        )
         pendingWebUrl = null
     }
 
@@ -807,6 +812,8 @@ class AppController(
                     nativeFeaturesAvailable = nativeAvailable,
                     nativeFeaturesMessage = if (nativeAvailable) null else NATIVE_FEATURES_DISABLED_MESSAGE,
                     notificationPermissionGranted = notificationsAllowed(),
+                    explainPrompt = PromptTemplates.resolveExplainPrompt(currentSettings.explainPrompt),
+                    summarizePrompt = PromptTemplates.resolveSummarizePrompt(currentSettings.summarizePrompt),
                 ),
             )
         }
@@ -895,6 +902,28 @@ class AppController(
     fun onRequestNotificationPermission() {
         if (!currentSettings.notificationsEnabled || !currentSettings.nativeFeaturesAvailable) return
         requestNotificationPermission()
+    }
+
+    fun onExplainPromptChange(value: String) {
+        _state.update { it.copy(settings = it.settings.copy(explainPrompt = value)) }
+        val stored = value.trim()
+            .takeIf { it.isNotEmpty() && it != PromptTemplates.DEFAULT_EXPLAIN_PROMPT }
+        currentSettings = currentSettings.copy(explainPrompt = stored)
+        persistSharePrompts()
+    }
+
+    fun onSummarizePromptChange(value: String) {
+        _state.update { it.copy(settings = it.settings.copy(summarizePrompt = value)) }
+        val stored = value.trim()
+            .takeIf { it.isNotEmpty() && it != PromptTemplates.DEFAULT_SUMMARIZE_PROMPT }
+        currentSettings = currentSettings.copy(summarizePrompt = stored)
+        persistSharePrompts()
+    }
+
+    private fun persistSharePrompts() {
+        val explain = currentSettings.explainPrompt
+        val summarize = currentSettings.summarizePrompt
+        scope.launch { settingsStore.setSharePrompts(explain, summarize) }
     }
 
     fun onNotificationPermissionResult(granted: Boolean) {

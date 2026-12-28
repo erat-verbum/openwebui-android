@@ -76,6 +76,10 @@ internal class ShareViewModel(
         launchSend(ExplainMode.Explain)
     }
 
+    fun onSummarize() {
+        launchSend(ExplainMode.Summarize)
+    }
+
     fun onAsk() {
         val current = _state.value
         val ready = current.uiState as? ShareUiState.Ready ?: return
@@ -327,6 +331,7 @@ internal fun saveShareSessionState(outState: Bundle, state: ShareSessionState) {
     outState.putString(KEY_QUESTION, state.question)
     when (val attempt = state.lastAttempt) {
         ExplainMode.Explain -> outState.putString(KEY_LAST_ATTEMPT, "explain")
+        ExplainMode.Summarize -> outState.putString(KEY_LAST_ATTEMPT, "summarize")
         is ExplainMode.Question -> {
             outState.putString(KEY_LAST_ATTEMPT, "question")
             outState.putString(KEY_LAST_QUESTION, attempt.question)
@@ -368,6 +373,7 @@ internal fun restoreShareSessionState(saved: Bundle): ShareSessionState? {
     val question = saved.getString(KEY_QUESTION).orEmpty()
     val lastAttempt = when (saved.getString(KEY_LAST_ATTEMPT)) {
         "explain" -> ExplainMode.Explain
+        "summarize" -> ExplainMode.Summarize
         "question" -> ExplainMode.Question(saved.getString(KEY_LAST_QUESTION).orEmpty())
         else -> null
     }

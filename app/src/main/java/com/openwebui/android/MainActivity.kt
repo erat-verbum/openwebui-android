@@ -185,6 +185,8 @@ class MainActivity : ComponentActivity() {
                             onNotificationsChange = appController::onNotificationsChange,
                             onSignOut = appController::onSignOut,
                             onRequestNotificationPermission = appController::onRequestNotificationPermission,
+                            onExplainPromptChange = appController::onExplainPromptChange,
+                            onSummarizePromptChange = appController::onSummarizePromptChange,
                         )
 
                         Screen.CHAT -> ChatScreen()

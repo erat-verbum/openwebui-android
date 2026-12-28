@@ -945,6 +945,104 @@ class ExplainSenderTest {
         assertNull(request.userMessage.files)
         assertTrue(f.api.uploadCalls.isEmpty())
     }
+
+    @Test
+    fun `summarize text uses summarize prompt and tracks reply`() = runTest {
+        val f = Fixture(ids = listOf("user-id", "assistant-id", "session-id"))
+        val result = f.sender.send(
+            SharedContent.Text("A long shared article.", isLink = false),
+            ExplainMode.Summarize,
+        )
+
+        assertEquals(SendResult.Success("chat-1"), result)
+        val request = f.api.startCalls.single().second
+        assertEquals("Summarize this\n\nA long shared article.", request.userMessage.content)
+        assertNull(request.userMessage.files)
+        assertEquals(listOf("chat-1" to ""), f.tracker.tracked)
+        assertEquals(1, f.watch.starts)
+    }
+
+    @Test
+    fun `summarize attachment uploads file and uses summarize prompt with caption`() = runTest {
+        val f = Fixture(ids = listOf("item-id", "user-id", "assistant-id", "session-id"))
+        val result = f.sender.send(
+            SharedContent.Attachment("content://docs/1", "application/pdf", "report.pdf"),
+            ExplainMode.Summarize,
+            sharedText = "  Keep it short  ",
+        )
+
+        assertEquals(SendResult.Success("chat-1"), result)
+        val request = f.api.startCalls.single().second
+        assertEquals("Summarize this\n\nKeep it short", request.userMessage.content)
+        assertEquals(1, request.userMessage.files!!.size)
+        assertEquals(1, request.files!!.size)
+    }
+
+    @Test
+    fun `custom explain and summarize prompts are used for text and attachments`() = runTest {
+        val prompts = SharePrompts(
+            explain = "  Explain for a child:  ",
+            summarize = "  Give 3 bullet points:  ",
+        )
+        val f1 = Fixture(
+            ids = listOf("user-id", "assistant-id", "session-id"),
+            promptProvider = { prompts },
+        )
+        val explain = f1.sender.send(
+            SharedContent.Text("Some content", isLink = false),
+            ExplainMode.Explain,
+        )
+        assertEquals(SendResult.Success("chat-1"), explain)
+        assertEquals(
+            "Explain for a child:\n\nSome content",
+            f1.api.startCalls.single().second.userMessage.content,
+        )
+
+        val f2 = Fixture(
+            ids = listOf("item-id", "user-id", "assistant-id", "session-id"),
+            promptProvider = { prompts },
+        )
+        val summarize = f2.sender.send(
+            SharedContent.Attachment("content://docs/1", "application/pdf", "report.pdf"),
+            ExplainMode.Summarize,
+        )
+        assertEquals(SendResult.Success("chat-1"), summarize)
+        assertEquals(
+            "Give 3 bullet points:",
+            f2.api.startCalls.single().second.userMessage.content,
+        )
+
+        val f3 = Fixture(
+            ids = listOf("user-id", "assistant-id", "session-id"),
+            promptProvider = { SharePrompts(explain = "   ", summarize = "") },
+        )
+        val fallback = f3.sender.send(
+            SharedContent.Text("Fallback content", isLink = false),
+            ExplainMode.Summarize,
+        )
+        assertEquals(SendResult.Success("chat-1"), fallback)
+        assertEquals(
+            "Summarize this\n\nFallback content",
+            f3.api.startCalls.single().second.userMessage.content,
+        )
+    }
+
+    @Test
+    fun `prompt provider failure falls back to default prompts`() = runTest {
+        val f = Fixture(
+            ids = listOf("user-id", "assistant-id", "session-id"),
+            promptProvider = { throw IllegalStateException("settings unavailable") },
+        )
+        val result = f.sender.send(
+            SharedContent.Text("Some content", isLink = false),
+            ExplainMode.Explain,
+        )
+        assertEquals(SendResult.Success("chat-1"), result)
+        assertEquals(
+            "Explain this\n\nSome content",
+            f.api.startCalls.single().second.userMessage.content,
+        )
+    }
 }
 
 private class Fixture(
@@ -955,6 +1053,7 @@ private class Fixture(
     pollDelay: suspend (Long) -> Unit = {},
     pollTimeoutMillis: Long = 60_000L,
     nowSeconds: () -> Long = { 1_700_000_000L },
+    promptProvider: suspend () -> SharePrompts = { SharePrompts() },
 ) {
     val tokenProvider = FakeTokenProvider()
     val api = FakeApi()
@@ -983,6 +1082,7 @@ private class Fixture(
         pollTimeoutMillis = pollTimeoutMillis,
         canWatchReplies = canWatchReplies,
         nowSeconds = nowSeconds,
+        promptProvider = promptProvider,
     )
 }
 

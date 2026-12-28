@@ -64,6 +64,7 @@ fun ShareSheet(
     question: String,
     onQuestionChange: (String) -> Unit,
     onExplain: () -> Unit,
+    onSummarize: () -> Unit,
     onAsk: () -> Unit,
     onSendQuestion: (String) -> Unit,
     onBack: () -> Unit,
@@ -105,6 +106,7 @@ fun ShareSheet(
                         question = question,
                         onQuestionChange = onQuestionChange,
                         onExplain = onExplain,
+                        onSummarize = onSummarize,
                         onAsk = onAsk,
                         onSendQuestion = onSendQuestion,
                         onBack = onBack,
@@ -196,6 +198,7 @@ private fun ReadyContent(
     question: String,
     onQuestionChange: (String) -> Unit,
     onExplain: () -> Unit,
+    onSummarize: () -> Unit,
     onAsk: () -> Unit,
     onSendQuestion: (String) -> Unit,
     onBack: () -> Unit,
@@ -203,7 +206,14 @@ private fun ReadyContent(
     onCancel: () -> Unit,
 ) {
     when (val stage = state.stage) {
-        ShareStage.Choose -> ChooseContent(state.payload, state.preview, onExplain, onAsk, onCancel)
+        ShareStage.Choose -> ChooseContent(
+            payload = state.payload,
+            preview = state.preview,
+            onExplain = onExplain,
+            onSummarize = onSummarize,
+            onAsk = onAsk,
+            onCancel = onCancel,
+        )
         is ShareStage.Asking -> AskingContent(
             payload = state.payload,
             preview = state.preview,
@@ -224,6 +234,7 @@ private fun ChooseContent(
     payload: SharePayload,
     preview: AttachmentPreview?,
     onExplain: () -> Unit,
+    onSummarize: () -> Unit,
     onAsk: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -245,6 +256,16 @@ private fun ChooseContent(
             .semantics { contentDescription = "Explain: start a chat with this content" },
     ) {
         Text("Explain")
+    }
+    Spacer(Modifier.height(8.dp))
+    OutlinedButton(
+        onClick = onSummarize,
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 48.dp)
+            .semantics { contentDescription = "Summarize: start a chat with a summary of this content" },
+    ) {
+        Text("Summarize")
     }
     Spacer(Modifier.height(8.dp))
     OutlinedButton(
