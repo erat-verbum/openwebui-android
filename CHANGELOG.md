@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+
+- Moved Android settings into Open WebUI's left-drawer profile menu: **Android App
+  Settings** appears immediately above **Settings** (with a phone icon) and opens the
+  native Settings screen via the internal settings deep link. Removed the floating gear
+  button from the chat WebView.
+
 ## 1.0.1
 
 - Fixed a blank Open WebUI screen after sign-in on WebViews where hosting the WebView

@@ -701,9 +701,156 @@ ${basePathGuardScript(basePath)}
 })();
 """.trimIndent()
 
-    /** Scripts that must run before page scripts: tether shim, reply tracking, download hook. */
-    fun documentStartScript(basePath: String = "/"): String =
-        tetherShim(basePath) + "\n" + replyTrackingHook(basePath) + "\n" + downloadHook(basePath)
+    /**
+     * Adds an "Android App Settings" item directly above Open WebUI's Settings item in the
+     * sidebar profile menu. The item is cloned from the real Settings button so the theme,
+     * layout and hover styles match; clicking it uses the internal settings deep link
+     * (`openwebui-android://settings`), which works with or without the Tether bridge.
+     */
+    fun appSettingsMenuHook(basePath: String = "/"): String = """
+(function () {
+${basePathGuardScript(basePath)}
+  if (window.__owuiAndroidSettingsMenuInstalled) return;
+  window.__owuiAndroidSettingsMenuInstalled = true;
+
+  var ITEM_ATTR = 'data-owui-android-app-settings';
+  var ITEM_LABEL = 'Android App Settings';
+  var SETTINGS_URL = 'openwebui-android://settings';
+  var scheduled = false;
+
+  function isSettingsButton(button) {
+    try {
+      if (!button || button.tagName !== 'BUTTON') return false;
+      if (button.getAttribute('role') !== 'menuitem') return false;
+      if (button.getAttribute(ITEM_ATTR) === 'true') return false;
+      var label = button.querySelector('div.truncate');
+      var text = label ? (label.textContent || '') : (button.textContent || '');
+      return text.trim().toLowerCase() === 'settings';
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function findSettingsButton() {
+    var buttons = document.querySelectorAll('.app-dropdown-menu button[role="menuitem"]');
+    for (var i = 0; i < buttons.length; i++) {
+      if (isSettingsButton(buttons[i])) return buttons[i];
+    }
+    return null;
+  }
+
+  function openAppSettings(event) {
+    try {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+    } catch (e) {}
+    try {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
+    } catch (e) {}
+    try {
+      window.location.href = SETTINGS_URL;
+    } catch (e) {}
+  }
+
+  function buildItem(settingsButton) {
+    var item = settingsButton.cloneNode(true);
+    item.id = 'owui-android-app-settings';
+    item.setAttribute(ITEM_ATTR, 'true');
+    item.setAttribute('type', 'button');
+    item.removeAttribute('aria-expanded');
+    item.removeAttribute('aria-haspopup');
+    item.removeAttribute('data-dropdown');
+
+    var icon = item.firstElementChild;
+    if (icon) {
+      icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" class="size-3.5"><rect width="14" height="20" x="5" y="2" rx="2"/><path d="M12 18h.01"/></svg>';
+    }
+    var label = item.querySelector('div.truncate');
+    if (label) {
+      label.textContent = ITEM_LABEL;
+    } else {
+      item.textContent = ITEM_LABEL;
+    }
+    var children = Array.prototype.slice.call(item.children);
+    for (var i = 0; i < children.length; i++) {
+      if (children[i] !== icon && children[i] !== label) {
+        try { item.removeChild(children[i]); } catch (e) {}
+      }
+    }
+    item.addEventListener('click', openAppSettings);
+    return item;
+  }
+
+  function ensureMenuItem() {
+    try {
+      var existing = document.querySelectorAll('[' + ITEM_ATTR + '="true"]');
+      for (var i = 0; i < existing.length; i++) {
+        var current = existing[i];
+        if (!isSettingsButton(current.nextElementSibling)) {
+          try { current.parentNode.removeChild(current); } catch (e) {}
+        }
+      }
+      var target = findSettingsButton();
+      if (!target || !target.parentNode) return;
+      var previous = target.previousElementSibling;
+      if (previous && previous.getAttribute(ITEM_ATTR) === 'true') return;
+      target.parentNode.insertBefore(buildItem(target), target);
+    } catch (e) {}
+  }
+
+  function scheduleEnsure() {
+    if (scheduled) return;
+    scheduled = true;
+    try {
+      var raf = window.requestAnimationFrame || function (cb) { return setTimeout(cb, 16); };
+      raf(function () {
+        scheduled = false;
+        ensureMenuItem();
+      });
+    } catch (e) {
+      scheduled = false;
+      ensureMenuItem();
+    }
+  }
+
+  function startObserver() {
+    ensureMenuItem();
+    try {
+      var root = document.body || document.documentElement;
+      if (!root) return;
+      var observer = new MutationObserver(function () { scheduleEnsure(); });
+      observer.observe(root, { childList: true, subtree: true });
+    } catch (e) {}
+  }
+
+  try {
+    if (document.readyState === 'loading') {
+      document.addEventListener('DOMContentLoaded', startObserver, { once: true });
+    } else {
+      startObserver();
+    }
+  } catch (e) {}
+})();
+""".trimIndent()
+
+    /**
+     * Scripts that must run before page scripts. The native bridge hooks are included only when
+     * the Tether bridge is active; the Android settings menu item is installed in both native and
+     * web-only modes.
+     */
+    fun documentStartScript(
+        basePath: String = "/",
+        includeNativeBridgeScripts: Boolean = true,
+    ): String = buildList {
+        if (includeNativeBridgeScripts) {
+            add(tetherShim(basePath))
+            add(replyTrackingHook(basePath))
+            add(downloadHook(basePath))
+        }
+        add(appSettingsMenuHook(basePath))
+    }.joinToString("\n")
 
     /**
      * Prefills the Open WebUI composer through its same-origin `input:prompt` message (D7).

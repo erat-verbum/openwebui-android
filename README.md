@@ -32,7 +32,7 @@ Download the signed APK from the **Releases** page and install it on your device
 (allow installation from your browser or file manager), or install over ADB:
 
 ```bash
-adb install -r openwebui-android-1.0.1.apk
+adb install -r openwebui-android-1.1.0.apk
 ```
 
 ## Use
@@ -64,8 +64,9 @@ adb install -r openwebui-android-1.0.1.apk
    - Notifications require the app process to stay alive while the reply is pending; a
      reply will not notify if you force-stop the app or Android kills the process. A
      pending wait times out after 30 minutes.
-6. **Settings** — change the server (signs out and clears local data except the new
-   server address), toggle reply notifications, sign out (revokes the server session
+6. **Settings** — open the left drawer, tap your profile, and choose **Android App Settings**
+   (just above **Settings**). Change the server (signs out and clears local data except the
+   new server address), toggle reply notifications, sign out (revokes the server session
    when reachable and always clears local data), and view the app version.
 
 ## Privacy and security

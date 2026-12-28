@@ -102,10 +102,14 @@ class ChatWebViewController(
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
             handleDownload(url, userAgent, contentDisposition, mimetype)
         }
-        if (enableNativeBridge) {
+        val bridgeScripts = enableNativeBridge && supportsNativeWebBridge(
+            WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER),
+            WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT),
+        )
+        if (bridgeScripts) {
             installNativeBridge()
-            installDocumentStartScripts()
         }
+        installDocumentStartScripts(includeNativeBridgeScripts = bridgeScripts)
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -226,18 +230,14 @@ class ChatWebViewController(
         }
     }
 
-    private fun installDocumentStartScripts() {
-        if (!supportsNativeWebBridge(
-                WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER),
-                WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT),
-            )
-        ) {
+    private fun installDocumentStartScripts(includeNativeBridgeScripts: Boolean) {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
             return
         }
         try {
             scriptHandler = WebViewCompat.addDocumentStartJavaScript(
                 webView,
-                WebScripts.documentStartScript(baseUrl.encodedPath),
+                WebScripts.documentStartScript(baseUrl.encodedPath, includeNativeBridgeScripts),
                 setOf(origin),
             )
         } catch (_: Throwable) {

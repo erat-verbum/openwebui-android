@@ -70,14 +70,43 @@ class WebScriptsTest {
     }
 
     @Test
-    fun documentStartScriptContainsBothHooks() {
+    fun documentStartScriptContainsAllHooks() {
         val script = WebScripts.documentStartScript()
         assertTrue(script.startsWith("(function ()"))
         assertTrue(script.contains("__owuiTetherShimInstalled"))
         assertTrue(script.contains("__owuiReplyHookInstalled"))
         assertTrue(script.contains("__owuiDownloadHookInstalled"))
+        assertTrue(script.contains("__owuiAndroidSettingsMenuInstalled"))
         assertTrue(script.indexOf("__owuiTetherShimInstalled") < script.indexOf("__owuiReplyHookInstalled"))
         assertTrue(script.indexOf("__owuiReplyHookInstalled") < script.indexOf("__owuiDownloadHookInstalled"))
+        assertTrue(script.indexOf("__owuiDownloadHookInstalled") < script.indexOf("__owuiAndroidSettingsMenuInstalled"))
+    }
+
+    @Test
+    fun documentStartScriptCanInstallOnlyAndroidSettingsMenuHook() {
+        val script = WebScripts.documentStartScript(includeNativeBridgeScripts = false)
+        assertTrue(script.contains("__owuiAndroidSettingsMenuInstalled"))
+        assertFalse(script.contains("__owuiTetherShimInstalled"))
+        assertFalse(script.contains("__owuiReplyHookInstalled"))
+        assertFalse(script.contains("__owuiDownloadHookInstalled"))
+    }
+
+    @Test
+    fun appSettingsMenuHookInsertsItemAboveSettingsAndUsesInternalDeepLink() {
+        val script = WebScripts.appSettingsMenuHook("/owui/")
+        assertTrue(script.contains("""var __OWUI_BASE_PATH = "/owui/";"""))
+        assertTrue(script.contains("if (!__owuiIsUnderBasePath()) return;"))
+        assertTrue(script.contains("__owuiAndroidSettingsMenuInstalled"))
+        assertTrue(script.contains("Android App Settings"))
+        assertTrue(script.contains("openwebui-android://settings"))
+        assertTrue(script.contains(".app-dropdown-menu button[role=\"menuitem\"]"))
+        assertTrue(script.contains("toLowerCase() === 'settings'"))
+        assertTrue(script.contains("MutationObserver"))
+        assertTrue(script.contains("insertBefore"))
+        assertTrue(script.contains("previousElementSibling"))
+        assertTrue(script.contains("KeyboardEvent"))
+        assertTrue(script.contains("'Escape'"))
+        assertFalse(script.contains("__owuiNative"))
     }
 
     @Test
@@ -96,10 +125,10 @@ class WebScriptsTest {
     @Test
     fun documentStartScriptPassesBasePathToAllHooks() {
         val script = WebScripts.documentStartScript("/owui/")
-        assertEquals(3, Regex("""var __OWUI_BASE_PATH = "/owui/";""").findAll(script).count())
+        assertEquals(4, Regex("""var __OWUI_BASE_PATH = "/owui/";""").findAll(script).count())
 
         val rootScript = WebScripts.documentStartScript()
-        assertEquals(3, Regex("""var __OWUI_BASE_PATH = "/";""").findAll(rootScript).count())
+        assertEquals(4, Regex("""var __OWUI_BASE_PATH = "/";""").findAll(rootScript).count())
 
         assertEquals("/", WebScripts.normalizeScriptBasePath(""))
         assertEquals("/", WebScripts.normalizeScriptBasePath(null))

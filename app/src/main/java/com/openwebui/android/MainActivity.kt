@@ -17,14 +17,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.browser.customtabs.CustomTabsIntent
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -34,7 +27,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.DefaultLifecycleObserver
@@ -195,7 +187,7 @@ class MainActivity : ComponentActivity() {
                             onRequestNotificationPermission = appController::onRequestNotificationPermission,
                         )
 
-                        Screen.CHAT -> ChatScreen(appController)
+                        Screen.CHAT -> ChatScreen()
                     }
                 }
             }
@@ -445,30 +437,11 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ChatScreen(controller: AppController) {
+    private fun ChatScreen() {
         val web = webController
         Box(modifier = Modifier.fillMaxSize()) {
             if (web != null) {
                 ChatWebView(controller = web, modifier = Modifier.fillMaxSize())
-                Surface(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(8.dp),
-                    shape = CircleShape,
-                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                    tonalElevation = 3.dp,
-                    shadowElevation = 2.dp,
-                ) {
-                    IconButton(
-                        onClick = controller::onOpenSettings,
-                        modifier = Modifier.size(48.dp),
-                    ) {
-                        Icon(
-                            imageVector = Icons.Outlined.Settings,
-                            contentDescription = "App settings",
-                        )
-                    }
-                }
             } else {
                 CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
             }

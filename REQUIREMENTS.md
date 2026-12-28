@@ -41,7 +41,7 @@
 - **R14 — Waiting notice.** While a reply is pending and the watcher is running, a low-key persistent notification says the app is waiting for the reply. Android requires this notice while the background watcher runs, so it can also be visible if the app is open.
 - **R15 — Control.** Notifications can be switched off in Settings; switching them off stops background reply watching and clears pending waits. On Android 13+, notification permission is requested when notifications are first needed and enabled. If permission is denied, notifications are switched off and pending waits are cleared; if it was permanently denied or system notifications are disabled, Settings opens the system notification settings page. When notifications are allowed, the waiting notice is restored.
 - **R16 — Limits.** Notifications need the reply to still be pending while the app process is alive. Nothing is delivered if the user force-stops the app or Android kills it. A pending wait times out after 30 minutes.
-- **R17 — Settings screen.** Server address, notifications on/off, sign out, and app version.
+- **R17 — Settings screen.** Open it from **Android App Settings** in Open WebUI's drawer profile menu, immediately above **Settings**. It shows server address, notifications on/off, sign out, and app version.
 
 ## Non-functional requirements
 
