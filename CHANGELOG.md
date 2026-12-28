@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.0
+
+- Explain and Summarize now include shared text or a file caption as a Markdown
+  blockquote (`> ` lines) above the prompt, separated by a blank line. Ask attachment
+  messages quote the caption above the user's question the same way.
+
 ## 1.3.2
 
 - Ask prefill now adds a blank line (two newlines) after the `> ` quote before the cursor

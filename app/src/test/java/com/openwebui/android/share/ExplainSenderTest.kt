@@ -956,7 +956,7 @@ class ExplainSenderTest {
 
         assertEquals(SendResult.Success("chat-1"), result)
         val request = f.api.startCalls.single().second
-        assertEquals("${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}\n\nA long shared article.", request.userMessage.content)
+        assertEquals("> A long shared article.\n\n${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}", request.userMessage.content)
         assertNull(request.userMessage.files)
         assertEquals(listOf("chat-1" to ""), f.tracker.tracked)
         assertEquals(1, f.watch.starts)
@@ -973,7 +973,7 @@ class ExplainSenderTest {
 
         assertEquals(SendResult.Success("chat-1"), result)
         val request = f.api.startCalls.single().second
-        assertEquals("${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}\n\nKeep it short", request.userMessage.content)
+        assertEquals("> Keep it short\n\n${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}", request.userMessage.content)
         assertEquals(1, request.userMessage.files!!.size)
         assertEquals(1, request.files!!.size)
     }
@@ -994,7 +994,7 @@ class ExplainSenderTest {
         )
         assertEquals(SendResult.Success("chat-1"), explain)
         assertEquals(
-            "Explain for a child:\n\nSome content",
+            "> Some content\n\nExplain for a child:",
             f1.api.startCalls.single().second.userMessage.content,
         )
 
@@ -1022,7 +1022,7 @@ class ExplainSenderTest {
         )
         assertEquals(SendResult.Success("chat-1"), fallback)
         assertEquals(
-            "${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}\n\nFallback content",
+            "> Fallback content\n\n${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}",
             f3.api.startCalls.single().second.userMessage.content,
         )
     }
@@ -1039,7 +1039,7 @@ class ExplainSenderTest {
         )
         assertEquals(SendResult.Success("chat-1"), result)
         assertEquals(
-            "${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}\n\nSome content",
+            "> Some content\n\n${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}",
             f.api.startCalls.single().second.userMessage.content,
         )
     }

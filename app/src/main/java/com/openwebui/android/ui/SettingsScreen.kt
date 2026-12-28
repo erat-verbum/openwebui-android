@@ -181,7 +181,7 @@ fun SettingsScreen(
                 SettingsSection(title = "Share menu") {
                     Text(
                         text = "Prompts sent when you choose Explain or Summarize from the share sheet. " +
-                            "Shared text or a file caption is appended below the prompt; attachments are " +
+                            "Shared text or a file caption is quoted above the prompt; attachments are " +
                             "uploaded with it. Leave a field blank to use its default.",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,

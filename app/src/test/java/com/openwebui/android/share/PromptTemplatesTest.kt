@@ -37,7 +37,7 @@ class PromptTemplatesTest {
     fun `explain text includes default instruction and shared text`() {
         val prompt = PromptTemplates.explain("Open WebUI is a chat interface.")
         assertEquals(
-            "${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}\n\nOpen WebUI is a chat interface.",
+            "> Open WebUI is a chat interface.\n\n${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}",
             prompt,
         )
     }
@@ -45,8 +45,16 @@ class PromptTemplatesTest {
     @Test
     fun `explain text trims input`() {
         val prompt = PromptTemplates.explain("  padded  ")
-        assertTrue(prompt.contains("padded"))
+        assertTrue(prompt.startsWith("> padded\n\n"))
         assertFalse(prompt.contains("  padded  "))
+    }
+
+    @Test
+    fun `explain text quotes every shared line above the instruction`() {
+        assertEquals(
+            "> First line\n>\n> Second line\n\n${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}",
+            PromptTemplates.explain("First line\r\n\r\nSecond line"),
+        )
     }
 
     @Test
@@ -60,15 +68,15 @@ class PromptTemplatesTest {
         assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.explainWithAttachment(null))
         assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.explainWithAttachment("   "))
         assertEquals(
-            "${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}\n\nFocus on section 2",
+            "> Focus on section 2\n\n${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}",
             PromptTemplates.explainWithAttachment("  Focus on section 2  "),
         )
     }
 
     @Test
-    fun `custom explain prompt replaces default and keeps shared text below it`() {
+    fun `custom explain prompt replaces default and quotes shared text above it`() {
         assertEquals(
-            "Explain this for a 10 year old:\n\nShared body",
+            "> Shared body\n\nExplain this for a 10 year old:",
             PromptTemplates.explain("Shared body", "  Explain this for a 10 year old:  "),
         )
         assertEquals(
@@ -76,7 +84,7 @@ class PromptTemplatesTest {
             PromptTemplates.explainWithAttachment(null, "Explain this for a 10 year old:"),
         )
         assertEquals(
-            "Explain this for a 10 year old:\n\ncaption",
+            "> caption\n\nExplain this for a 10 year old:",
             PromptTemplates.explainWithAttachment("caption", "Explain this for a 10 year old:"),
         )
     }
@@ -86,12 +94,12 @@ class PromptTemplatesTest {
         assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.resolveExplainPrompt("   "))
         assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.resolveExplainPrompt(null))
         assertEquals(
-            "${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}\n\nbody",
+            "> body\n\n${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}",
             PromptTemplates.explain("body", "  "),
         )
         assertEquals(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT, PromptTemplates.resolveSummarizePrompt(""))
         assertEquals(
-            "${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}\n\nbody",
+            "> body\n\n${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}",
             PromptTemplates.summarize("body", ""),
         )
     }
@@ -99,20 +107,20 @@ class PromptTemplatesTest {
     @Test
     fun `summarize uses its own default and custom prompt`() {
         assertEquals(
-            "${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}\n\nLong text",
+            "> Long text\n\n${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}",
             PromptTemplates.summarize(" Long text "),
         )
         assertEquals(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT, PromptTemplates.summarizeWithAttachment(null))
         assertEquals(
-            "${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}\n\ncaption",
+            "> caption\n\n${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}",
             PromptTemplates.summarizeWithAttachment(" caption "),
         )
         assertEquals(
-            "Give me 3 bullets:\n\nLong text",
+            "> Long text\n\nGive me 3 bullets:",
             PromptTemplates.summarize("Long text", "Give me 3 bullets:"),
         )
         assertEquals(
-            "Give me 3 bullets:\n\ncaption",
+            "> caption\n\nGive me 3 bullets:",
             PromptTemplates.summarizeWithAttachment("caption", "Give me 3 bullets:"),
         )
     }
@@ -137,11 +145,11 @@ class PromptTemplatesTest {
     }
 
     @Test
-    fun `ask with attachment appends trimmed shared caption`() {
-        val prompt = PromptTemplates.askWithAttachment("What is this?", "  shared caption  ")
-        assertTrue(prompt.startsWith("What is this?"))
-        assertTrue(prompt.contains("shared caption"))
-        assertFalse(prompt.contains("  shared caption  "))
+    fun `ask with attachment quotes trimmed shared caption above the question`() {
+        assertEquals(
+            "> shared caption\n\nWhat is this?",
+            PromptTemplates.askWithAttachment("What is this?", "  shared caption  "),
+        )
     }
 
     @Test

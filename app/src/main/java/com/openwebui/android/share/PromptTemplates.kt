@@ -27,8 +27,18 @@ object PromptTemplates {
         prompt?.trim()?.takeIf { it.isNotEmpty() }
 
     private fun promptWithContent(prompt: String, text: String?): String {
-        val shared = text?.trim().orEmpty()
-        return if (shared.isEmpty()) prompt else "$prompt\n\n$shared"
+        val quoted = quoteBlock(text.orEmpty())
+        return if (quoted.isEmpty()) prompt else "$quoted\n\n$prompt"
+    }
+
+    private fun quoteBlock(text: String): String {
+        val normalized = text.trim()
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+        if (normalized.isEmpty()) return ""
+        return normalized.lines().joinToString("\n") { line ->
+            if (line.isEmpty()) ">" else "> $line"
+        }
     }
 
     fun explain(text: String?, prompt: String? = null): String =
@@ -43,10 +53,10 @@ object PromptTemplates {
     fun summarizeWithAttachment(text: String?, prompt: String? = null): String =
         promptWithContent(resolveSummarizePrompt(prompt), text)
 
-    /** Trims the shared caption, if any, into the user's question for an attached item. */
+    /** Quotes the shared caption, if any, above the user's question for an attached item. */
     fun askWithAttachment(question: String, sharedText: String?): String {
-        val shared = sharedText?.trim().orEmpty()
-        return if (shared.isEmpty()) question else "$question\n\nShared context:\n\n$shared"
+        val quoted = quoteBlock(sharedText.orEmpty())
+        return if (quoted.isEmpty()) question else "$quoted\n\n$question"
     }
 
     /** Trimmed question, or null when blank. */
@@ -59,13 +69,7 @@ object PromptTemplates {
      * line outside the quote for the user's question (D7).
      */
     fun askPrefill(text: String): String {
-        val normalized = text.trim()
-            .replace("\r\n", "\n")
-            .replace('\r', '\n')
-        if (normalized.isEmpty()) return ""
-        val quoted = normalized.lines().joinToString("\n") { line ->
-            if (line.isEmpty()) ">" else "> $line"
-        }
-        return "$quoted\n\n"
+        val quoted = quoteBlock(text)
+        return if (quoted.isEmpty()) "" else "$quoted\n\n"
     }
 }

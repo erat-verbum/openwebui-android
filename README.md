@@ -32,7 +32,7 @@ Download the signed APK from the **Releases** page and install it on your device
 (allow installation from your browser or file manager), or install over ADB:
 
 ```bash
-adb install -r openwebui-android-1.3.2.apk
+adb install -r openwebui-android-1.4.0.apk
 ```
 
 ## Use
@@ -49,12 +49,13 @@ adb install -r openwebui-android-1.3.2.apk
 4. **Share into the app** — Android's share sheet (and the text-selection **Process
    text** menu) lists **Explain**, **Summarize**, and **Ask** as three separate Open
    WebUI items:
-   - **Explain** starts a new chat with the content (attachments uploaded) and the
-     Explain prompt (default asks for a factual, concise, easily understandable answer
-     using bullet points and Markdown, plus the definition and etymology for a single
-     non-proper-noun term), then opens it.
-   - **Summarize** starts a new chat with the content and the Summarize prompt (same
-     default style). Both prompts are customizable in Settings.
+   - **Explain** starts a new chat with the content quoted above the prompt (`> ` lines
+     with a blank line before it), uploads attachments, and opens the chat. The Explain
+     prompt (default asks for a factual, concise, easily understandable answer using
+     bullet points and Markdown, plus the definition and etymology for a single
+     non-proper-noun term) is customizable in Settings.
+   - **Summarize** starts a new chat with the content quoted above the Summarize prompt
+     (same default style), also customizable in Settings.
    - **Ask** opens a new chat with shared text or a link staged as a Markdown quote
      (`> ` on each line), followed by a blank line with the cursor on the next line for
      your question (or, for attachments, a short question box); the question is sent with

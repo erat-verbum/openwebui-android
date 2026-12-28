@@ -178,10 +178,9 @@ class ShareViewModelTest {
         assertEquals(ExplainMode.Explain, state.lastAttempt)
         assertEquals(ShareStage.Sending, (state.uiState as ShareUiState.Ready).stage)
         assertEquals(1, api.startCalls)
-        assertTrue(
-            api.lastRequest!!.userMessage.content.startsWith(
-                com.openwebui.android.share.PromptTemplates.DEFAULT_EXPLAIN_PROMPT,
-            ),
+        assertEquals(
+            "> hello\n\n${com.openwebui.android.share.PromptTemplates.DEFAULT_EXPLAIN_PROMPT}",
+            api.lastRequest!!.userMessage.content,
         )
     }
 
@@ -203,10 +202,9 @@ class ShareViewModelTest {
 
         assertEquals(ShareNavigation.OpenChat("chat-1"), vm.state.value.navigation)
         assertEquals(ExplainMode.Summarize, vm.state.value.lastAttempt)
-        assertTrue(
-            api.lastRequest!!.userMessage.content.startsWith(
-                com.openwebui.android.share.PromptTemplates.DEFAULT_SUMMARIZE_PROMPT,
-            ),
+        assertEquals(
+            "> hello\n\n${com.openwebui.android.share.PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}",
+            api.lastRequest!!.userMessage.content,
         )
     }
 
