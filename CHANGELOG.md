@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.3
+
+- Opening a chat from an Android reply notification now dismisses Open WebUI's own duplicate
+  in-page notification toast for that reply, including delayed toasts shown when the
+  resumed WebView processes the completion event.
+
 ## 1.4.2
 
 - Notification taps now reuse the loaded Open WebUI page instead of reloading the whole

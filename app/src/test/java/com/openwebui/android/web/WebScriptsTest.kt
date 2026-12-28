@@ -239,7 +239,21 @@ class WebScriptsTest {
         assertTrue(script.contains("anchor.click()"))
         assertTrue(script.contains("window.location.href = url"))
         assertTrue(script.contains(WebScripts.jsStringLiteral(url)))
+        assertTrue(script.contains("[data-toast-custom]"))
         assertFalse(script.contains("</script>"))
+    }
+
+    @Test
+    fun dismissNotificationToastsScriptClosesOpenWebUiNotificationCards() {
+        val script = WebScripts.dismissNotificationToastsScript()
+        assertTrue(script.contains("[data-toast-custom]"))
+        assertTrue(script.contains("[data-sonner-toast]"))
+        assertTrue(script.contains("button[aria-label]"))
+        assertTrue(script.contains("MutationObserver"))
+        assertTrue(script.contains("querySelectorAll"))
+        assertTrue(script.contains("button.click()"))
+        assertTrue(script.contains("removeChild"))
+        assertTrue(script.contains("10000"))
     }
 
 }

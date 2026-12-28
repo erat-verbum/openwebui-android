@@ -100,7 +100,7 @@ class ChatWebViewHostTest {
     }
 
     @Test
-    fun loadChatOnSamePageDoesNotReload() {
+    fun loadChatOnSamePageDismissesWebNotificationsWithoutReload() {
         val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
         val controller = controllerFor(activity)
         activity.setContentView(controller.webView)
@@ -110,12 +110,14 @@ class ChatWebViewHostTest {
             controller.webView,
             "https://chat.example.com/c/chat-1",
         )
-        val before = shadowWebView.lastEvaluatedJavascript
 
         controller.loadChat("chat-1")
         shadowOf(Looper.getMainLooper()).idle()
 
-        assertEquals(before, shadowWebView.lastEvaluatedJavascript)
+        assertEquals(
+            WebScripts.dismissNotificationToastsScript(),
+            shadowWebView.lastEvaluatedJavascript,
+        )
         assertNull("Same chat must not trigger a WebView reload", shadowWebView.lastLoadedUrl)
         controller.destroy()
     }

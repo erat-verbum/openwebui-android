@@ -83,6 +83,37 @@ class WebScriptsBehaviorTest {
         }
     }
 
+    @Test
+    fun dismissNotificationToastsScriptClosesExistingAndDelayedWebToasts() {
+        assumeTrue("Node.js is not available; skipping JS behavior test", isNodeAvailable())
+
+        val dir = Files.createTempDirectory("owui-dismiss-toasts").toFile()
+        try {
+            val script = File(dir, "dismiss-toasts.js").apply {
+                writeText(WebScripts.dismissNotificationToastsScript())
+            }
+            val harness = File(dir, "dismiss-toasts-harness.mjs").apply {
+                val input = harnessStream("dismiss-toasts-harness.mjs")
+                    ?: error("Missing dismiss-toasts-harness.mjs test resource")
+                input.use { source -> outputStream().use { source.copyTo(it) } }
+            }
+
+            val process = ProcessBuilder(
+                "node",
+                harness.absolutePath,
+                script.absolutePath,
+            ).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            val finished = process.waitFor(20, TimeUnit.SECONDS)
+            if (!finished) process.destroyForcibly()
+            assertTrue("Node dismiss-toasts behavior test timed out:\n$output", finished)
+            assertEquals("Node dismiss-toasts behavior test failed:\n$output", 0, process.exitValue())
+            assertTrue(output.contains("ALL OK"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     private fun harnessStream(name: String = "web-scripts-harness.mjs"): java.io.InputStream? =
         sequenceOf(
             javaClass.classLoader?.getResourceAsStream(name),

@@ -284,7 +284,13 @@ class ChatWebViewController(
         if (destroyed) return
         val target = chatUrl(baseUrl, id)
         val loadedUrl = currentWebUrl()
-        if (pageLoaded && isSameWebPage(loadedUrl, target)) return
+        if (pageLoaded && isSameWebPage(loadedUrl, target)) {
+            try {
+                webView.evaluateJavascript(WebScripts.dismissNotificationToastsScript(), null)
+            } catch (_: Throwable) {
+            }
+            return
+        }
         if (pageLoaded && isUrlUnderBasePath(loadedUrl, baseUrl)) {
             try {
                 webView.evaluateJavascript(WebScripts.navigateToUrlScript(target), null)

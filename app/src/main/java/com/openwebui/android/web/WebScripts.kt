@@ -964,13 +964,71 @@ ${basePathGuardScript(basePath)}
     }
 
     /**
+     * Dismisses Open WebUI's own in-page `NotificationToast` cards (the duplicate reply cards
+     * shown for completed chats) and watches briefly for delayed ones after resuming from the
+     * Android notification. Other sonner toasts are left alone.
+     */
+    fun dismissNotificationToastsScript(): String = """
+(function () {
+  var until = Date.now() + 10000;
+  var scheduled = false;
+  var observer = null;
+  function stop() {
+    if (observer) {
+      try { observer.disconnect(); } catch (e) {}
+      observer = null;
+    }
+  }
+  function dismiss() {
+    try {
+      var toasts = document.querySelectorAll('[data-toast-custom]');
+      for (var i = 0; i < toasts.length; i++) {
+        var toast = toasts[i];
+        var button = toast.querySelector('button[aria-label]');
+        if (button) {
+          try { button.click(); continue; } catch (e) {}
+        }
+        var outer = toast.closest ? toast.closest('[data-sonner-toast]') : null;
+        var target = outer || toast;
+        if (target.parentNode) target.parentNode.removeChild(target);
+      }
+    } catch (e) {}
+  }
+  function scheduleDismiss() {
+    if (scheduled) return;
+    scheduled = true;
+    setTimeout(function () {
+      scheduled = false;
+      if (Date.now() <= until) dismiss();
+      else stop();
+    }, 50);
+  }
+  function start() {
+    dismiss();
+    if (typeof MutationObserver !== 'function' || !document.body) return;
+    try {
+      observer = new MutationObserver(function () {
+        if (Date.now() > until) { stop(); return; }
+        scheduleDismiss();
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    } catch (e) { observer = null; }
+    setTimeout(function () { stop(); dismiss(); }, 10000);
+  }
+  if (document.body) start();
+  else document.addEventListener('DOMContentLoaded', start, { once: true });
+})();
+""".trimIndent()
+
+    /**
      * Client-side navigation when the Open WebUI SPA is already loaded: clicking a temporary
      * same-origin anchor lets SvelteKit's router change routes without reloading the WebView
-     * (falling back to a normal location change if the click cannot be dispatched).
+     * (falling back to a normal location change if the click cannot be dispatched). Also
+     * dismisses duplicate in-page reply notification toasts.
      */
     fun navigateToUrlScript(url: String): String {
         val literal = jsStringLiteral(url)
-        return """
+        val navigate = """
 (function () {
   var url = $literal;
   try {
@@ -991,6 +1049,7 @@ ${basePathGuardScript(basePath)}
   }
 })();
 """.trimIndent()
+        return navigate + "\n" + dismissNotificationToastsScript()
     }
 
     /** Asks the page-side route watcher to check for a newly created chat. */
