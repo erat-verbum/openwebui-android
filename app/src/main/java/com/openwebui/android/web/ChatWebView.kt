@@ -5,9 +5,11 @@ import android.app.Activity
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.view.ViewGroup
 import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.widget.FrameLayout
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
@@ -247,7 +249,25 @@ fun ChatWebView(controller: ChatWebViewController, modifier: Modifier = Modifier
         }
     }
 
-    AndroidView(factory = { controller.webView }, modifier = modifier)
+    // Wrap the WebView in a plain FrameLayout: hosting a WebView directly in Compose's
+    // AndroidView makes some WebView versions compute CSS viewport units (vh/dvh) as 0,
+    // which collapses Open WebUI's h-dvh layout to a blank screen.
+    AndroidView(
+        factory = { context ->
+            val container = FrameLayout(context)
+            val web = controller.webView
+            (web.parent as? ViewGroup)?.removeView(web)
+            container.addView(
+                web,
+                FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                ),
+            )
+            container
+        },
+        modifier = modifier,
+    )
 }
 
 private fun acceptsImageCapture(params: WebChromeClient.FileChooserParams): Boolean =

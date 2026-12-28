@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1
+
+- Fixed a blank Open WebUI screen after sign-in on WebViews where hosting the WebView
+  directly in Compose `AndroidView` made CSS viewport units (`vh`/`dvh`) evaluate to 0.
+  The WebView is now hosted in a plain `FrameLayout` inside `AndroidView`, restoring
+  Open WebUI's `h-dvh` layout.
+
 ## 1.0.0
 
 First public GitHub release.
