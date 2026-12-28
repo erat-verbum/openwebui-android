@@ -83,4 +83,23 @@ class ReplyWatchServiceTest {
         assertTrue(shadowOf(service).isForegroundStopped)
         controller.destroy()
     }
+    @Test
+    fun newStartWhileStoppingRestartsWatcherInsteadOfDroppingIt() {
+        app.graph.pendingChatTracker.track("chat-1", "Trip")
+        val controller = Robolectric.buildService(ReplyWatchService::class.java).create()
+        val service = controller.get()
+        // First start with no pending chats requests a stop.
+        val emptyTracker = app.graph.pendingChatTracker
+        emptyTracker.clear()
+        service.onStartCommand(Intent(app, ReplyWatchService::class.java), 0, 1)
+        assertTrue(shadowOf(service).isForegroundStopped)
+
+        // A new pending chat and start command before destruction must revive the watcher.
+        app.graph.pendingChatTracker.track("chat-2", "Trip")
+        service.onStartCommand(Intent(app, ReplyWatchService::class.java), 0, 2)
+        assertTrue(shadowOf(service).lastForegroundNotificationId == ReplyNotifier.WAITING_NOTIFICATION_ID)
+        assertTrue(!shadowOf(service).isForegroundStopped)
+        controller.destroy()
+    }
+
 }

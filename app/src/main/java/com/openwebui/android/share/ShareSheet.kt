@@ -102,7 +102,6 @@ fun ShareSheet(
                         question = question,
                         onQuestionChange = onQuestionChange,
                         onSendQuestion = onSendQuestion,
-                        onBack = onBack,
                         onRetry = onRetry,
                         onCancel = onCancel,
                     )
@@ -191,7 +190,6 @@ private fun ReadyContent(
     question: String,
     onQuestionChange: (String) -> Unit,
     onSendQuestion: (String) -> Unit,
-    onBack: () -> Unit,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
 ) {
@@ -205,8 +203,18 @@ private fun ReadyContent(
             onSendQuestion = onSendQuestion,
             onCancel = onCancel,
         )
-        ShareStage.Sending -> SendingContent(onCancel)
-        is ShareStage.Error -> ErrorContent(stage.message, onRetry, onCancel)
+        ShareStage.Sending -> SendingContent(
+            payload = state.payload,
+            preview = state.preview,
+            onCancel = onCancel,
+        )
+        is ShareStage.Error -> ErrorContent(
+            payload = state.payload,
+            preview = state.preview,
+            message = stage.message,
+            onRetry = onRetry,
+            onCancel = onCancel,
+        )
     }
 }
 
@@ -220,7 +228,11 @@ private fun AskingContent(
     onSendQuestion: (String) -> Unit,
     onCancel: () -> Unit,
 ) {
-    Text("Ask about this file", style = MaterialTheme.typography.titleLarge)
+    val isText = payload.content is SharedContent.Text
+    Text(
+        if (isText) "Ask a question" else "Ask about this file",
+        style = MaterialTheme.typography.titleLarge,
+    )
     Spacer(Modifier.height(16.dp))
     PreviewCard(payload, preview)
     Spacer(Modifier.height(16.dp))
@@ -229,7 +241,7 @@ private fun AskingContent(
         onValueChange = onQuestionChange,
         modifier = Modifier.fillMaxWidth(),
         label = { Text("Your question") },
-        placeholder = { Text("Ask about this file…") },
+        placeholder = { Text(if (isText) "Ask about this…" else "Ask about this file…") },
         isError = error != null,
         supportingText = error?.let { message -> { Text(message) } },
         minLines = 2,
@@ -256,7 +268,13 @@ private fun AskingContent(
 }
 
 @Composable
-private fun SendingContent(onCancel: () -> Unit) {
+private fun SendingContent(
+    payload: SharePayload,
+    preview: AttachmentPreview?,
+    onCancel: () -> Unit,
+) {
+    PreviewCard(payload, preview)
+    Spacer(Modifier.height(16.dp))
     Row(
         modifier = Modifier.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -289,10 +307,14 @@ private fun SendingContent(onCancel: () -> Unit) {
 
 @Composable
 private fun ErrorContent(
+    payload: SharePayload,
+    preview: AttachmentPreview?,
     message: String,
     onRetry: () -> Unit,
     onCancel: () -> Unit,
 ) {
+    PreviewCard(payload, preview)
+    Spacer(Modifier.height(16.dp))
     Text("Couldn't start the chat", style = MaterialTheme.typography.titleLarge)
     Spacer(Modifier.height(8.dp))
     Text(

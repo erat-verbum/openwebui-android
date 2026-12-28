@@ -12,6 +12,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.openwebui.android.MainActivity
 import com.openwebui.android.OpenWebUiApp
 import com.openwebui.android.core.InternalHandoff
@@ -62,11 +63,13 @@ abstract class ShareActivity : ComponentActivity() {
             }
         }
         lifecycleScope.launch {
-            viewModel.state.collect { session ->
-                val navigation = session.navigation ?: return@collect
-                if (isChangingConfigurations) return@collect
-                viewModel.onNavigationHandled()
-                handleNavigation(navigation)
+            repeatOnLifecycle(Lifecycle.State.STARTED) {
+                viewModel.state.collect { session ->
+                    val navigation = session.navigation ?: return@collect
+                    if (isChangingConfigurations) return@collect
+                    viewModel.onNavigationHandled()
+                    handleNavigation(navigation)
+                }
             }
         }
     }
@@ -157,12 +160,10 @@ private suspend fun resolveStartupShareState(
     val settings = graph.settingsStore.current()
     val hasServer = !settings.serverUrl.isNullOrBlank()
     val signedIn = graph.authRepository.isSignedIn.value
-    val hasSession = if (!hasServer) {
-        false
-    } else {
-        signedIn || tokenAvailable(graph)
-    }
-    return resolveShareUiState(settings, signedIn, hasSession, payload)
+    val tokenAvailable = if (!hasServer || signedIn) false else tokenAvailable(graph)
+    val hasSession = hasServer && (signedIn || tokenAvailable)
+    val hasStoredSession = if (!hasServer || hasSession) false else storedSessionExists(graph)
+    return resolveShareUiState(settings, signedIn, hasSession, payload, hasStoredSession)
 }
 
 private suspend fun tokenAvailable(graph: AppGraph): Boolean =
@@ -174,15 +175,29 @@ private suspend fun tokenAvailable(graph: AppGraph): Boolean =
         false
     }
 
+private suspend fun storedSessionExists(graph: AppGraph): Boolean =
+    try {
+        graph.tokenProvider.hasSession()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        false
+    }
+
 internal fun resolveShareUiState(
     settings: AppSettings,
     signedIn: Boolean,
     tokenAvailable: Boolean,
     payload: SharePayload,
+    hasStoredSession: Boolean = false,
 ): ShareUiState {
     if (settings.serverUrl.isNullOrBlank() || (!signedIn && !tokenAvailable)) {
         return ShareUiState.Unavailable(
-            "Set up Open WebUI and sign in first.",
+            if (hasStoredSession && !settings.serverUrl.isNullOrBlank()) {
+                "Couldn't reach the server. Check your connection and try again."
+            } else {
+                "Set up Open WebUI and sign in first."
+            },
             showOpenApp = true,
         )
     }

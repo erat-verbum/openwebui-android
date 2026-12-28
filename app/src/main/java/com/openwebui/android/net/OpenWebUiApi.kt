@@ -8,25 +8,17 @@ interface OpenWebUiApi {
     /** GET {baseUrl}/api/version; used by setup (R1) and settings. */
     suspend fun checkServer(baseUrl: String): ServerCheckResult
 
-    /** POST /api/v1/files/ (multipart, field `file`). */
-    suspend fun uploadFile(
-        accessToken: String,
-        fileName: String,
-        mimeType: String,
-        bytes: ByteArray,
-    ): UploadedFile
-
     /**
-     * Upload with an explicit server `process` flag. `false` skips RAG extraction for raster
-     * images/media; `true` (default) parses documents and may return with status pending.
+     * POST /api/v1/files/ (multipart, field `file`). `process = false` skips RAG extraction for
+     * raster images/media; `true` (default) parses documents and may return with status pending.
      */
     suspend fun uploadFile(
         accessToken: String,
         fileName: String,
         mimeType: String,
         bytes: ByteArray,
-        process: Boolean,
-    ): UploadedFile = uploadFile(accessToken, fileName, mimeType, bytes)
+        process: Boolean = true,
+    ): UploadedFile
 
     /** GET /api/v1/files/{id}/process/status; status is pending/processing/completed/failed. */
     suspend fun getFileProcessStatus(accessToken: String, fileId: String): FileProcessStatus =

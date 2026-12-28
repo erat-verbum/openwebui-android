@@ -33,6 +33,7 @@ class ReplyPollTest {
             fileName: String,
             mimeType: String,
             bytes: ByteArray,
+            process: Boolean,
         ): UploadedFile = error("unused")
 
         override suspend fun startChatCompletion(
@@ -369,4 +370,13 @@ class ReplyPollTest {
         assertEquals("", outcome.replyText)
         assertEquals("Your reply is ready.", ReplyTextFormatter.summariseReply(outcome.replyText))
     }
+    @Test
+    fun snapshotNeededOnlyWhenCachedTitleOrOutcomeBodyIsMissing() {
+        assertTrue(needsSnapshotForNotification(ReplyOutcome.Ready("c", "answer"), ""))
+        assertTrue(needsSnapshotForNotification(ReplyOutcome.Ready("c", "  "), "Chat"))
+        assertTrue(needsSnapshotForNotification(ReplyOutcome.Failed("c", ""), "Chat"))
+        assertFalse(needsSnapshotForNotification(ReplyOutcome.Ready("c", "answer"), "Chat"))
+        assertFalse(needsSnapshotForNotification(ReplyOutcome.Failed("c", "error"), "Chat"))
+    }
+
 }

@@ -12,20 +12,6 @@ const val NATIVE_BRIDGE_NAME = "__owuiNative"
 object WebScripts {
     internal const val PREFILL_FOCUSED_MARKER = "__owui_prefill_focused"
 
-    private val BRAND_SUFFIX_REGEX =
-        Regex("""\s*(?:/|\||-|–|—)\s*Open\s*WebUI\s*${'$'}""", RegexOption.IGNORE_CASE)
-    private val BRAND_ONLY_REGEX =
-        Regex("""^Open\s*WebUI${'$'}""", RegexOption.IGNORE_CASE)
-
-    /** Removes the trailing Open WebUI site-name suffix from a document/page title. */
-    internal fun cleanChatTitle(rawTitle: String?): String {
-        val trimmed = rawTitle?.trim().orEmpty()
-        if (trimmed.isEmpty()) return ""
-        val stripped = trimmed.replace(BRAND_SUFFIX_REGEX, "").trim()
-        if (BRAND_ONLY_REGEX.matches(stripped)) return ""
-        return stripped
-    }
-
     private fun basePathGuardScript(basePath: String): String {
         val normalized = normalizeScriptBasePath(basePath)
         val literal = jsStringLiteral(normalized)
@@ -78,6 +64,8 @@ ${basePathGuardScript(basePath)}
   var nextId = 1;
   var listenerInstalled = false;
 
+  var REQUEST_TIMEOUT_MS = 20000;
+
   function handleReply(event) {
     try {
       var data = event && event.data;
@@ -89,6 +77,7 @@ ${basePathGuardScript(basePath)}
       var entry = pending[id];
       if (!entry) return;
       delete pending[id];
+      if (entry.timer !== null) clearTimeout(entry.timer);
       if (reply.ok === true) {
         entry.resolve(reply.result === undefined ? null : reply.result);
       } else {
@@ -136,11 +125,22 @@ ${basePathGuardScript(basePath)}
     installReplyListener();
     return new Promise(function (resolve, reject) {
       var id = nextId++;
-      pending[id] = { resolve: resolve, reject: reject };
+      var timer = null;
+      try {
+        timer = setTimeout(function () {
+          if (!pending[id]) return;
+          delete pending[id];
+          reject(new Error('timeout'));
+        }, REQUEST_TIMEOUT_MS);
+      } catch (e) {
+        timer = null;
+      }
+      pending[id] = { resolve: resolve, reject: reject, timer: timer };
       try {
         native.postMessage(JSON.stringify({ id: id, method: method, args: args || [] }));
       } catch (e) {
         delete pending[id];
+        if (timer !== null) clearTimeout(timer);
         reject(new Error('unavailable'));
       }
     });
@@ -223,16 +223,13 @@ ${basePathGuardScript(basePath)}
 
   var WATCH_LIMIT_MS = 60000;
   var NEW_CHAT_PATH = /(?:^|\/)c\/([^\/?#]+)\/?${'$'}/;
-  var BRAND_SLASH = /\s*\/\s*Open\s*WebUI\s*${'$'}/i;
-  var BRAND_PIPE = /\s*\|\s*Open\s*WebUI\s*${'$'}/i;
-  var BRAND_DASH = /\s*[-–—]\s*Open\s*WebUI\s*${'$'}/i;
-  var BRAND_ONLY = /^Open\s*WebUI${'$'}/i;
 
   var armed = false;
   var armedPath = '';
   var armedAt = 0;
   var watchTimer = null;
   var watchExpiry = null;
+  var lastReportedChatId = '';
 
   function callNative(method, args) {
     try {
@@ -254,21 +251,6 @@ ${basePathGuardScript(basePath)}
     }
   }
 
-  function cleanTitle() {
-    try {
-      var title = String(document.title || '').trim();
-      title = title
-        .replace(BRAND_SLASH, '')
-        .replace(BRAND_PIPE, '')
-        .replace(BRAND_DASH, '')
-        .trim();
-      if (BRAND_ONLY.test(title)) return '';
-      return title;
-    } catch (e) {
-      return '';
-    }
-  }
-
   function stopTimer() {
     try {
       if (watchTimer !== null) clearInterval(watchTimer);
@@ -283,6 +265,15 @@ ${basePathGuardScript(basePath)}
   function disarm() {
     armed = false;
     stopTimer();
+  }
+
+  function reportChatRoute() {
+    try {
+      var id = chatIdFromPath(window.location.pathname);
+      if (!id || id === lastReportedChatId) return;
+      lastReportedChatId = id;
+      callNative('onChatOpened', [id]);
+    } catch (e) {}
   }
 
   function notifyRoute() {
@@ -300,7 +291,7 @@ ${basePathGuardScript(basePath)}
         return false;
       }
       disarm();
-      callNative('onReplyStarted', [id, cleanTitle()]);
+      callNative('onReplyStarted', [id, String(document.title || '')]);
       return true;
     } catch (e) {
       return false;
@@ -332,6 +323,7 @@ ${basePathGuardScript(basePath)}
       history.pushState = function () {
         var result = originalPushState.apply(this, arguments);
         try { notifyRoute(); } catch (e) {}
+        try { reportChatRoute(); } catch (e) {}
         return result;
       };
     }
@@ -340,14 +332,17 @@ ${basePathGuardScript(basePath)}
       history.replaceState = function () {
         var result = originalReplaceState.apply(this, arguments);
         try { notifyRoute(); } catch (e) {}
+        try { reportChatRoute(); } catch (e) {}
         return result;
       };
     }
     window.addEventListener('popstate', function () {
       try { notifyRoute(); } catch (e) {}
+      try { reportChatRoute(); } catch (e) {}
     });
     window.addEventListener('hashchange', function () {
       try { notifyRoute(); } catch (e) {}
+      try { reportChatRoute(); } catch (e) {}
     });
   } catch (e) {}
 
@@ -440,7 +435,7 @@ ${basePathGuardScript(basePath)}
           var responseChatId = values[1];
           var chatId = responseChatId || (req && req.chatId) || '';
           if (chatId) {
-            callNative('onReplyStarted', [chatId, cleanTitle()]);
+            callNative('onReplyStarted', [chatId, String(document.title || '')]);
             return;
           }
           if (req && req.isNewChat) {
@@ -478,6 +473,7 @@ ${basePathGuardScript(basePath)}
   window.__owuiNotifyRoute = function () {
     try { return notifyRoute(); } catch (e) { return false; }
   };
+  reportChatRoute();
 })();
 """.trimIndent()
 
@@ -646,16 +642,17 @@ ${basePathGuardScript(basePath)}
       URL.createObjectURL = function (obj) {
         var url = originalCreate(obj);
         try {
-          if (obj && typeof Blob !== 'undefined' && obj instanceof Blob) objectBlobs[url] = obj;
+          if (obj && typeof Blob !== 'undefined' && obj instanceof Blob) {
+            objectBlobs[url] = obj;
+            setTimeout(function () { delete objectBlobs[url]; }, 60000);
+          }
         } catch (e) {}
         return url;
       };
       if (originalRevoke) {
         URL.revokeObjectURL = function (url) {
           try { originalRevoke(url); } catch (e) {}
-          try {
-            setTimeout(function () { delete objectBlobs[url]; }, 60000);
-          } catch (e) {}
+          try { delete objectBlobs[url]; } catch (e) {}
         };
       }
     }
@@ -806,11 +803,10 @@ ${basePathGuardScript(basePath)}
     if (scheduled) return;
     scheduled = true;
     try {
-      var raf = window.requestAnimationFrame || function (cb) { return setTimeout(cb, 16); };
-      raf(function () {
+      setTimeout(function () {
         scheduled = false;
         ensureMenuItem();
-      });
+      }, 150);
     } catch (e) {
       scheduled = false;
       ensureMenuItem();
@@ -931,26 +927,43 @@ ${basePathGuardScript(basePath)}
       observer.observe(input, { childList: true, subtree: true, characterData: true });
     } catch (e) {}
   }
+  function postPrompt() {
+    try {
+      window.postMessage({ type: 'input:prompt', text: text }, window.location.origin);
+    } catch (e) {}
+  }
   function scheduleFocusRetries() {
-    var delays = [100, 300, 600, 1000, 2000];
+    var delays = [100, 300, 600, 1000, 2000, 4000, 8000, 12000];
     for (var i = 0; i < delays.length; i++) {
       (function (delay) {
-        setTimeout(function () { focusWhenReady(); }, delay);
+        setTimeout(function () {
+          if (finished) return;
+          if (Date.now() >= deadline) {
+            stopWatching();
+            return;
+          }
+          focusWhenReady();
+        }, delay);
       })(delays[i]);
     }
-    setTimeout(function () {
-      if (!finished) {
-        if (focusInput(findInput())) announceFocused();
+    function retryIfEmpty() {
+      if (finished) return;
+      if (Date.now() >= deadline) {
         stopWatching();
+        return;
       }
-    }, 4000);
+      var input = findInput();
+      var raw = input ? (typeof input.value === 'string' ? input.value : (input.textContent || '')) : '';
+      if (input && raw.trim().length === 0) postPrompt();
+      setTimeout(retryIfEmpty, 1500);
+    }
+    setTimeout(retryIfEmpty, 1500);
+    setTimeout(function () { stopWatching(); }, Math.max(0, deadline - Date.now()));
   }
   function attempt() {
     var input = findInput();
     if (input) {
-      try {
-        window.postMessage({ type: 'input:prompt', text: text }, window.location.origin);
-      } catch (e) {}
+      postPrompt();
       focusInput(input);
       watchInput(input);
       scheduleFocusRetries();

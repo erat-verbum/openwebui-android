@@ -44,20 +44,12 @@ object PromptTemplates {
     fun explain(text: String?, prompt: String? = null): String =
         promptWithContent(resolveExplainPrompt(prompt), text)
 
-    fun explainWithAttachment(text: String?, prompt: String? = null): String =
-        promptWithContent(resolveExplainPrompt(prompt), text)
-
     fun summarize(text: String?, prompt: String? = null): String =
         promptWithContent(resolveSummarizePrompt(prompt), text)
 
-    fun summarizeWithAttachment(text: String?, prompt: String? = null): String =
-        promptWithContent(resolveSummarizePrompt(prompt), text)
-
     /** Quotes the shared caption, if any, above the user's question for an attached item. */
-    fun askWithAttachment(question: String, sharedText: String?): String {
-        val quoted = quoteBlock(sharedText.orEmpty())
-        return if (quoted.isEmpty()) question else "$quoted\n\n$question"
-    }
+    fun askWithAttachment(question: String, sharedText: String?): String =
+        promptWithContent(question, sharedText)
 
     /** Trimmed question, or null when blank. */
     fun cleanQuestion(question: String?): String? =

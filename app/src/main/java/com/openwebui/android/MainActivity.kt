@@ -21,6 +21,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -41,6 +42,7 @@ import com.openwebui.android.app.parseDeepLink
 import com.openwebui.android.core.InternalHandoff
 import com.openwebui.android.core.IntentExtras
 import com.openwebui.android.notify.ReplyNotifier
+import com.openwebui.android.share.SharedContentReader
 import com.openwebui.android.ui.OpenWebUiTheme
 import com.openwebui.android.ui.SettingsScreen
 import com.openwebui.android.ui.SetupScreen
@@ -49,19 +51,30 @@ import com.openwebui.android.web.ChatWebView
 import com.openwebui.android.web.ChatWebViewController
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
+import kotlin.coroutines.resume
 
 private const val STATE_WEB_URL = "com.openwebui.android.state.WEB_URL"
+private const val STATE_HANDLED_INTENT = "com.openwebui.android.state.HANDLED_INTENT"
 private const val UI_PREFS = "openwebui_ui"
 private const val KEY_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
+private const val KEY_SESSION_CLEANUP_PENDING = "session_cleanup_pending"
 
 class MainActivity : ComponentActivity() {
     private lateinit var appController: AppController
     private var webController by mutableStateOf<ChatWebViewController?>(null)
     private var webServerUrl: String? = null
+    private var webServerWebOnly: Boolean? = null
     private var notificationPermissionRequestInFlight = false
     private var pendingPermissionRequest = false
     private var awaitingNotificationSettings = false
+    private var handledIntentFingerprint: String? = null
+    private val webActionQueue by lazy {
+        DeferredWebActions { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
+    }
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -75,53 +88,64 @@ class MainActivity : ComponentActivity() {
 
     private val webActions = object : WebActions {
         override fun ensureController(serverUrl: String) {
-            val existing = webController
-            if (existing != null && webServerUrl == serverUrl) return
-            existing?.destroy()
-            val graph = (application as OpenWebUiApp).graph
-            val webOnly = ::appController.isInitialized && appController.state.value.webOnly
-            webServerUrl = serverUrl
-            webController = ChatWebViewController(
-                activity = this@MainActivity,
-                serverUrl = serverUrl,
-                tokenProvider = graph.tokenProvider,
-                pendingChatTracker = graph.pendingChatTracker,
-                replyWatchStarter = graph.replyWatchStarter,
-                onOpenExternal = ::openUrl,
-                onSettingsRequested = { appController.onOpenSettings() },
-                settingsStore = graph.settingsStore,
-                onWebSignedOut = {
-                    if (::appController.isInitialized) appController.onWebSignedOut()
-                },
-                enableNativeBridge = !webOnly,
-            )
+            webActionQueue.run { ensureControllerNow(serverUrl) }
         }
 
         override fun loadHome() {
-            webController?.loadHome()
+            webActionQueue.run { webController?.loadHome() }
         }
 
         override fun loadChat(chatId: String) {
-            webController?.loadChat(chatId)
+            webActionQueue.run { webController?.loadChat(chatId) }
         }
 
         override fun openNewChatAndPrefill(text: String) {
-            webController?.openNewChatAndPrefill(text)
+            webActionQueue.run { webController?.openNewChatAndPrefill(text) }
         }
 
         override fun openWebUrl(url: String) {
-            webController?.loadUrl(url)
+            webActionQueue.run { webController?.loadUrl(url) }
         }
 
-        override fun clearWebData() {
+        override suspend fun clearWebData() {
+            webActionQueue.clear()
             clearWebViewData()
         }
 
         override fun destroyWebView() {
+            webActionQueue.clear()
             webController?.destroy()
             webController = null
             webServerUrl = null
+            webServerWebOnly = null
         }
+    }
+
+    private fun ensureControllerNow(serverUrl: String) {
+        val existing = webController
+        val webOnly = ::appController.isInitialized && appController.state.value.webOnly
+        if (existing != null && webServerUrl == serverUrl && webServerWebOnly == webOnly) return
+        existing?.destroy()
+        val graph = (application as OpenWebUiApp).graph
+        webServerUrl = serverUrl
+        webServerWebOnly = webOnly
+        webController = ChatWebViewController(
+            activity = this@MainActivity,
+            serverUrl = serverUrl,
+            tokenProvider = graph.tokenProvider,
+            pendingChatTracker = graph.pendingChatTracker,
+            replyWatchStarter = graph.replyWatchStarter,
+            onOpenExternal = ::openUrl,
+            onSettingsRequested = { appController.onOpenSettings() },
+            settingsStore = graph.settingsStore,
+            onWebSignedOut = {
+                if (::appController.isInitialized) appController.onWebSignedOut()
+            },
+            onChatOpened = { chatId ->
+                if (::appController.isInitialized) appController.onChatOpened(chatId)
+            },
+            enableNativeBridge = !webOnly,
+        )
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -141,12 +165,24 @@ class MainActivity : ComponentActivity() {
             appVersion = appVersionName(),
             scope = lifecycleScope,
             canLaunchUi = { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) },
+            onSessionCleanupPendingChange = { pending ->
+                getSharedPreferences(UI_PREFS, MODE_PRIVATE).edit()
+                    .putBoolean(KEY_SESSION_CLEANUP_PENDING, pending)
+                    .commit()
+            },
         )
         pruneOldCacheFiles()
         setContent {
             OpenWebUiTheme {
                 Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                     val state by appController.state.collectAsState()
+                    LaunchedEffect(state.screen, webController) {
+                        if (state.screen == Screen.CHAT) {
+                            webController?.onResume()
+                        } else {
+                            webController?.onPause()
+                        }
+                    }
                     when (state.screen) {
                         Screen.LOADING -> Box(
                             modifier = Modifier.fillMaxSize(),
@@ -212,11 +248,16 @@ class MainActivity : ComponentActivity() {
 
         lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStart(owner: LifecycleOwner) {
+                webActionQueue.flush()
                 restartPendingReplyWatchIfNeeded()
             }
 
             override fun onResume(owner: LifecycleOwner) {
-                webController?.onResume()
+                if (::appController.isInitialized &&
+                    appController.state.value.screen == Screen.CHAT
+                ) {
+                    webController?.onResume()
+                }
                 // The lifecycle reaches RESUMED just after onResume returns, so post the check.
                 window.decorView.post {
                     if (::appController.isInitialized) {
@@ -237,17 +278,38 @@ class MainActivity : ComponentActivity() {
             }
         })
 
-        val launch = if (savedInstanceState != null) {
-            LaunchRequest(chatId = null, prefill = null, openSettings = false)
-        } else {
+        val currentFingerprint = launchIntentFingerprint(intent)
+        val savedFingerprint = savedInstanceState?.getString(STATE_HANDLED_INTENT)
+        val isNewLaunch = shouldParseLaunchIntent(
+            hasSavedState = savedInstanceState != null,
+            savedFingerprint = savedFingerprint,
+            currentFingerprint = currentFingerprint,
+        )
+        handledIntentFingerprint = currentFingerprint
+        val launch = if (isNewLaunch) {
             parseIntent(intent)
+        } else {
+            LaunchRequest(chatId = null, prefill = null, openSettings = false)
         }
-        val restoreWebUrl = savedInstanceState?.getString(STATE_WEB_URL)
-        appController.start(launch.chatId, launch.prefill, launch.openSettings, restoreWebUrl)
+        val restoreWebUrl = if (launch.hasDestination()) {
+            null
+        } else {
+            savedInstanceState?.getString(STATE_WEB_URL)
+        }
+        val pendingSessionCleanup = getSharedPreferences(UI_PREFS, MODE_PRIVATE)
+            .getBoolean(KEY_SESSION_CLEANUP_PENDING, false)
+        appController.start(
+            launch.chatId,
+            launch.prefill,
+            launch.openSettings,
+            restoreWebUrl,
+            pendingSessionCleanup,
+        )
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        handledIntentFingerprint?.let { outState.putString(STATE_HANDLED_INTENT, it) }
         webController?.currentUrlForSave()?.takeIf { it.isNotBlank() }?.let {
             outState.putString(STATE_WEB_URL, it)
         }
@@ -256,8 +318,9 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        handledIntentFingerprint = launchIntentFingerprint(intent)
         val launch = parseIntent(intent)
-        if (launch.chatId != null || launch.prefill != null || launch.openSettings) {
+        if (launch.hasDestination()) {
             appController.handleIntent(launch.chatId, launch.prefill, launch.openSettings)
         }
     }
@@ -272,7 +335,18 @@ class MainActivity : ComponentActivity() {
         val chatId: String?,
         val prefill: String?,
         val openSettings: Boolean,
-    )
+    ) {
+        fun hasDestination(): Boolean = chatId != null || prefill != null || openSettings
+    }
+
+    private fun launchIntentFingerprint(intent: Intent?): String? {
+        if (intent == null) return null
+        return listOf(
+            intent.action.orEmpty(),
+            intent.dataString.orEmpty(),
+            intent.getStringExtra(IntentExtras.EXTRA_HANDOFF_TOKEN).orEmpty(),
+        ).joinToString("|") + "|" + intent.categories?.sorted()?.joinToString(",").orEmpty()
+    }
 
     private fun parseIntent(intent: Intent?): LaunchRequest {
         // Internal prefill/navigation extras are only trusted through a one-time process-local
@@ -403,7 +477,7 @@ class MainActivity : ComponentActivity() {
 
     private fun pruneOldCacheFiles() {
         lifecycleScope.launch(Dispatchers.IO) {
-            val cutoff = System.currentTimeMillis() - 60L * 60L * 1000L
+            val cutoff = System.currentTimeMillis() - SharedContentReader.MAX_CACHE_AGE_MILLIS
             for (name in listOf("share", "captures")) {
                 File(cacheDir, name).listFiles()?.forEach { file ->
                     if (file.lastModified() < cutoff) {
@@ -414,10 +488,24 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun clearWebViewData() {
+    private suspend fun clearWebViewData() {
         val cookies = CookieManager.getInstance()
-        cookies.removeAllCookies { CookieManager.getInstance().flush() }
-        cookies.flush()
+        withTimeoutOrNull(5_000L) {
+            suspendCancellableCoroutine<Unit> { continuation ->
+                try {
+                    cookies.removeAllCookies {
+                        CookieManager.getInstance().flush()
+                        if (continuation.isActive) continuation.resume(Unit)
+                    }
+                } catch (_: Throwable) {
+                    if (continuation.isActive) continuation.resume(Unit)
+                }
+            }
+        }
+        try {
+            cookies.flush()
+        } catch (_: Throwable) {
+        }
         WebStorage.getInstance().deleteAllData()
         WebViewDatabase.getInstance(this).apply {
             clearFormData()
@@ -428,14 +516,19 @@ class MainActivity : ComponentActivity() {
             it.clearHistory()
             it.clearFormData()
         }
-        File(cacheDir, "share").deleteRecursively()
-        File(cacheDir, "captures").deleteRecursively()
+        getSharedPreferences(UI_PREFS, MODE_PRIVATE).edit()
+            .remove(KEY_NOTIFICATION_PERMISSION_ASKED)
+            .apply()
+        withContext(Dispatchers.IO) {
+            File(cacheDir, "share").deleteRecursively()
+            File(cacheDir, "captures").deleteRecursively()
+        }
     }
 
     private fun appVersionName(): String = try {
-        packageManager.getPackageInfo(packageName, 0).versionName ?: "1.0.0"
+        packageManager.getPackageInfo(packageName, 0).versionName ?: "unknown"
     } catch (_: Exception) {
-        "1.0.0"
+        "unknown"
     }
 
     @Composable
@@ -450,3 +543,33 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
+/** Runs WebView actions immediately when the Activity is started, otherwise queues them in order. */
+internal class DeferredWebActions(private val isActive: () -> Boolean) {
+    private val pending = ArrayDeque<() -> Unit>()
+
+    fun run(action: () -> Unit) {
+        if (isActive()) {
+            action()
+        } else {
+            pending.addLast(action)
+        }
+    }
+
+    fun flush() {
+        while (pending.isNotEmpty() && isActive()) {
+            pending.removeFirst().invoke()
+        }
+    }
+
+    fun clear() {
+        pending.clear()
+    }
+}
+
+/** True when the current launch intent is new rather than the old intent restored from state. */
+internal fun shouldParseLaunchIntent(
+    hasSavedState: Boolean,
+    savedFingerprint: String?,
+    currentFingerprint: String?,
+): Boolean = !hasSavedState || (currentFingerprint != null && currentFingerprint != savedFingerprint)

@@ -76,13 +76,6 @@ open class OpenWebUiHttpApi(
         fileName: String,
         mimeType: String,
         bytes: ByteArray,
-    ): UploadedFile = uploadFile(accessToken, fileName, mimeType, bytes, process = true)
-
-    override suspend fun uploadFile(
-        accessToken: String,
-        fileName: String,
-        mimeType: String,
-        bytes: ByteArray,
         process: Boolean,
     ): UploadedFile {
         val baseUrl = resolveBaseUrl()

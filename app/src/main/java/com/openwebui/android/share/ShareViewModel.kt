@@ -70,7 +70,16 @@ internal class ShareViewModel(
     fun restore(saved: ShareSessionState) {
         if (initialized) return
         initialized = true
-        _state.value = saved.copy(navigation = null)
+        var restored = saved.copy(navigation = null)
+        val ready = restored.uiState as? ShareUiState.Ready
+        val text = (ready?.payload?.content as? SharedContent.Text)?.text
+        if (target == ShareTarget.Ask && ready != null && text != null) {
+            restored = restored.copy(
+                uiState = ready.copy(stage = ShareStage.Asking()),
+                navigation = ShareNavigation.OpenAskText(PromptTemplates.askPrefill(text)),
+            )
+        }
+        _state.value = restored
     }
 
     private fun launchTarget() {

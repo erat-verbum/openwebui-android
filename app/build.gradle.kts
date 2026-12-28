@@ -36,8 +36,8 @@ android {
         applicationId = "com.openwebui.android"
         minSdk = 29
         targetSdk = 34
-        versionCode = 13
-        versionName = "1.4.3"
+        versionCode = 14
+        versionName = "1.5.0"
     }
 
     signingConfigs {
@@ -87,7 +87,6 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.3")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.3")
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.datastore:datastore-preferences:1.1.1")
     implementation("androidx.browser:browser:1.8.0")

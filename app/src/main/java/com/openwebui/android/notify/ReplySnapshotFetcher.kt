@@ -26,31 +26,37 @@ internal class ReplySnapshotFetcher(
 ) {
     suspend fun fetch(chatId: String): SnapshotFetchResult {
         val token = accessToken() ?: return SnapshotFetchResult.Failed
-        return try {
-            SnapshotFetchResult.Found(api.getChat(token, chatId))
-        } catch (e: CancellationException) {
-            currentCoroutineContext().ensureActive()
-            SnapshotFetchResult.Failed
-        } catch (e: ChatNotFoundException) {
-            SnapshotFetchResult.NotFound
-        } catch (e: Exception) {
-            if (!isUnauthorizedError(e)) return SnapshotFetchResult.Failed
-            val freshToken = refreshAfterUnauthorized(token) ?: return SnapshotFetchResult.Failed
-            fetchOnce(freshToken, chatId)
+        return when (val first = attempt(token, chatId)) {
+            is Attempt.Found -> SnapshotFetchResult.Found(first.snapshot)
+            Attempt.NotFound -> SnapshotFetchResult.NotFound
+            Attempt.Failed -> SnapshotFetchResult.Failed
+            Attempt.Unauthorized -> {
+                val freshToken = refreshAfterUnauthorized(token) ?: return SnapshotFetchResult.Failed
+                when (val retried = attempt(freshToken, chatId)) {
+                    is Attempt.Found -> SnapshotFetchResult.Found(retried.snapshot)
+                    Attempt.NotFound -> SnapshotFetchResult.NotFound
+                    Attempt.Failed, Attempt.Unauthorized -> SnapshotFetchResult.Failed
+                }
+            }
         }
     }
 
-    private suspend fun fetchOnce(token: String, chatId: String): SnapshotFetchResult {
-        return try {
-            SnapshotFetchResult.Found(api.getChat(token, chatId))
-        } catch (e: CancellationException) {
-            currentCoroutineContext().ensureActive()
-            SnapshotFetchResult.Failed
-        } catch (e: ChatNotFoundException) {
-            SnapshotFetchResult.NotFound
-        } catch (_: Exception) {
-            SnapshotFetchResult.Failed
-        }
+    private sealed interface Attempt {
+        data class Found(val snapshot: ChatSnapshot) : Attempt
+        data object NotFound : Attempt
+        data object Failed : Attempt
+        data object Unauthorized : Attempt
+    }
+
+    private suspend fun attempt(token: String, chatId: String): Attempt = try {
+        Attempt.Found(api.getChat(token, chatId))
+    } catch (e: CancellationException) {
+        currentCoroutineContext().ensureActive()
+        Attempt.Failed
+    } catch (_: ChatNotFoundException) {
+        Attempt.NotFound
+    } catch (e: Exception) {
+        if (isUnauthorizedError(e)) Attempt.Unauthorized else Attempt.Failed
     }
 
     private suspend fun accessToken(): String? {

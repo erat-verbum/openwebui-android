@@ -11,9 +11,20 @@ data class PendingChat(
 
 sealed interface ReplyOutcome {
     val chatId: String
+    /** Tracker generation at emission time, so outcomes cleared in a race are discarded. */
+    val generation: Long
 
-    data class Ready(override val chatId: String, val replyText: String) : ReplyOutcome
-    data class Failed(override val chatId: String, val error: String) : ReplyOutcome
+    data class Ready(
+        override val chatId: String,
+        val replyText: String,
+        override val generation: Long = 0L,
+    ) : ReplyOutcome
+
+    data class Failed(
+        override val chatId: String,
+        val error: String,
+        override val generation: Long = 0L,
+    ) : ReplyOutcome
 }
 
 /**

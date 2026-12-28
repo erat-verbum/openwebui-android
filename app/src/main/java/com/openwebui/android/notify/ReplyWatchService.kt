@@ -24,6 +24,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -70,19 +71,21 @@ class ReplyWatchService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // Android requires startForeground even when we immediately stop (empty pending set);
-        // calling it again on an already-started service also refreshes the waiting notice (R14).
-        if (!startForegroundWithWaiting()) {
+        // A new start while a stop is pending supersedes that stop and restarts watching.
+        if (stopping.get()) {
+            cancelScheduledStop()
+            stopping.set(false)
+            started = false
+        }
+        // Android requires startForeground after startForegroundService; once the service is
+        // already foregrounded, a repeat start does not repost the waiting notice.
+        if (!foregroundStarted.get() && !startForegroundWithWaiting()) {
             requestStop()
             return START_NOT_STICKY
         }
 
         val graph = graphOrNull()
         if (graph == null) {
-            requestStop()
-            return START_NOT_STICKY
-        }
-        if (stopping.get()) {
             requestStop()
             return START_NOT_STICKY
         }
@@ -184,7 +187,7 @@ class ReplyWatchService : Service() {
 
         serviceScope.launch {
             tracker.outcomes.collect { outcome ->
-                launchOutcome(graph, fetcher, outcome, tracker.generation)
+                launchOutcome(graph, fetcher, outcome)
             }
         }
 
@@ -263,8 +266,8 @@ class ReplyWatchService : Service() {
         graph: AppGraph,
         fetcher: ReplySnapshotFetcher,
         outcome: ReplyOutcome,
-        generation: Long,
     ) {
+        val generation = outcome.generation
         val jobId = synchronized(outcomeJobsLock) {
             nextOutcomeJobId++
             nextOutcomeJobId
@@ -401,11 +404,15 @@ class ReplyWatchService : Service() {
             )
         ) return
 
-        val snapshot = when (val result = fetcher.fetch(chatId)) {
-            is SnapshotFetchResult.Found -> result.snapshot
-            SnapshotFetchResult.NotFound, SnapshotFetchResult.Failed -> null
+        val cachedTitle = cached?.title.orEmpty()
+        val snapshot = if (needsSnapshotForNotification(outcome, cachedTitle)) {
+            withTimeoutOrNull(OUTCOME_FETCH_TIMEOUT_MILLIS) { fetcher.fetch(chatId) }
+                ?.let { it as? SnapshotFetchResult.Found }
+                ?.snapshot
+        } else {
+            null
         }
-        val content = resolveNotificationContent(outcome, cached?.title.orEmpty(), snapshot)
+        val content = resolveNotificationContent(outcome, cachedTitle, snapshot)
 
         // Re-check after the snapshot fetch: disabling notifications, signing out, opening the
         // app or stopping the service mid-fetch must suppress posting (R13, R15).
@@ -454,6 +461,7 @@ class ReplyWatchService : Service() {
             stopJob = serviceScope.launch {
                 val startedAt = SystemClock.nowMillis()
                 val initialGeneration = tracker.generation
+                var pollDelay = STOP_MIN_POLL_MILLIS
                 while (isActive) {
                     val currentGeneration = tracker.generation
                     if (currentGeneration != initialGeneration) {
@@ -469,7 +477,8 @@ class ReplyWatchService : Service() {
                         cancelAllOutcomeJobs()
                         break
                     }
-                    delay(STOP_POLL_INTERVAL_MILLIS)
+                    delay(pollDelay)
+                    pollDelay = (pollDelay * 2).coerceAtMost(STOP_MAX_POLL_MILLIS)
                 }
                 requestStop()
             }
@@ -501,12 +510,23 @@ class ReplyWatchService : Service() {
         private const val SAFETY_POLL_INTERVAL_MILLIS = 15_000L
         private const val TOKEN_REFRESH_INTERVAL_MILLIS = 10 * 60 * 1000L
         private const val STOP_GRACE_MILLIS = 500L
-        private const val STOP_POLL_INTERVAL_MILLIS = 50L
-        private const val STOP_MAX_WAIT_MILLIS = 5_000L
+        private const val STOP_MIN_POLL_MILLIS = 50L
+        private const val STOP_MAX_POLL_MILLIS = 500L
+        private const val STOP_MAX_WAIT_MILLIS = 15_000L
+        private const val OUTCOME_FETCH_TIMEOUT_MILLIS = 10_000L
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(context, Intent(context, ReplyWatchService::class.java))
         }
+    }
+}
+
+/** True when the outcome and cached title are not enough to compose a useful notification. */
+internal fun needsSnapshotForNotification(outcome: ReplyOutcome, cachedTitle: String): Boolean {
+    if (cachedTitle.isBlank()) return true
+    return when (outcome) {
+        is ReplyOutcome.Ready -> outcome.replyText.isBlank()
+        is ReplyOutcome.Failed -> outcome.error.isBlank()
     }
 }
 

@@ -1,16 +1,12 @@
 package com.openwebui.android.notify
 
 import com.openwebui.android.core.Clock
-import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.FlowCollector
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 
 /**
  * Thread-safe in-memory [PendingChatTracker] (D8). Nothing is persisted (R16).
@@ -19,14 +15,11 @@ import kotlinx.coroutines.launch
  * reply watcher service) starts are not lost. [clear] drops both pending chats and buffered
  * outcomes.
  *
- * An optional [scope] enables a periodic sweep loop for legacy callers; production leaves it
- * null and the watcher service sweeps explicitly.
+ * The watcher service sweeps explicitly while pending; there is no app-wide sweep loop (D8).
  */
 class InMemoryPendingChatTracker(
     private val clock: Clock,
     private val timeoutMillis: Long = DEFAULT_TIMEOUT_MILLIS,
-    scope: CoroutineScope? = null,
-    private val sweepIntervalMillis: Long = DEFAULT_SWEEP_INTERVAL_MILLIS,
 ) : PendingChatTracker {
 
     private val lock = Any()
@@ -41,17 +34,6 @@ class InMemoryPendingChatTracker(
 
     private val _outcomes = OutcomeBus<ReplyOutcome>(OUTCOME_BUFFER_CAPACITY)
     override val outcomes: SharedFlow<ReplyOutcome> = _outcomes
-
-    init {
-        if (scope != null) {
-            scope.launch {
-                while (isActive) {
-                    delay(sweepIntervalMillis)
-                    sweep(clock.nowMillis())
-                }
-            }
-        }
-    }
 
     override fun track(chatId: String, title: String) {
         if (chatId.isBlank()) return
@@ -80,14 +62,14 @@ class InMemoryPendingChatTracker(
     override fun complete(chatId: String, replyText: String): Boolean = synchronized(lock) {
         val removed = entries.remove(chatId) ?: return false
         publishLocked()
-        _outcomes.tryEmit(ReplyOutcome.Ready(removed.chatId, replyText))
+        _outcomes.tryEmit(ReplyOutcome.Ready(removed.chatId, replyText, generationCounter))
         true
     }
 
     override fun fail(chatId: String, error: String): Boolean = synchronized(lock) {
         val removed = entries.remove(chatId) ?: return false
         publishLocked()
-        _outcomes.tryEmit(ReplyOutcome.Failed(removed.chatId, error))
+        _outcomes.tryEmit(ReplyOutcome.Failed(removed.chatId, error, generationCounter))
         true
     }
 
@@ -131,7 +113,6 @@ class InMemoryPendingChatTracker(
 
     companion object {
         const val DEFAULT_TIMEOUT_MILLIS: Long = 30 * 60 * 1000L
-        const val DEFAULT_SWEEP_INTERVAL_MILLIS: Long = 15 * 1000L
         const val OUTCOME_BUFFER_CAPACITY: Int = 64
     }
 }

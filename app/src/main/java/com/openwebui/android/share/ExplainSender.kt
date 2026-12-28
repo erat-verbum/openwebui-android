@@ -53,6 +53,7 @@ class ExplainSender(
     private val pollTimeoutMillis: Long = POLL_TIMEOUT_MILLIS,
     private val canWatchReplies: suspend () -> Boolean = { true },
     private val nowSeconds: () -> Long = { System.currentTimeMillis() / 1000L },
+    private val pollNowMillis: () -> Long = { System.nanoTime() / 1_000_000L },
     private val promptProvider: suspend () -> SharePrompts = { SharePrompts() },
 ) {
     suspend fun send(
@@ -125,9 +126,9 @@ class ExplainSender(
             }
             is SharedContent.Attachment -> when (mode) {
                 ExplainMode.Explain ->
-                    PromptTemplates.explainWithAttachment(sharedText, prompts.explain)
+                    PromptTemplates.explain(sharedText, prompts.explain)
                 ExplainMode.Summarize ->
-                    PromptTemplates.summarizeWithAttachment(sharedText, prompts.summarize)
+                    PromptTemplates.summarize(sharedText, prompts.summarize)
                 is ExplainMode.Question -> PromptTemplates.askWithAttachment(question!!, sharedText)
             }
         }
@@ -197,11 +198,13 @@ class ExplainSender(
         if (status.isEmpty() || status == "completed") return ApiResult.Ok(Unit)
         if (status == "failed") return ApiResult.Failure(processFailure(uploaded.data?.error))
 
-        var waitedMillis = 0L
+        val deadline = pollNowMillis() + pollTimeoutMillis
         var delayMillis = POLL_INITIAL_DELAY_MILLIS
-        while (waitedMillis < pollTimeoutMillis) {
-            pollDelay(delayMillis)
-            waitedMillis += delayMillis
+        while (true) {
+            val now = pollNowMillis()
+            if (now >= deadline) break
+            val sleep = delayMillis.coerceAtMost(deadline - now)
+            pollDelay(sleep)
             delayMillis = (delayMillis * 2).coerceAtMost(POLL_MAX_DELAY_MILLIS)
             val result = callWithAuthRetry(
                 "Couldn't check whether the file is ready. Check your connection and try again.",
@@ -304,7 +307,7 @@ private fun processFailure(serverError: String?): String {
     return "Couldn't process the file: ${detail.take(MAX_ERROR_MESSAGE_LENGTH)}"
 }
 
-private fun serverFailureMessage(fallback: String, error: Throwable): String {
+private fun failureMessage(fallback: String, error: Throwable): String {
     if (error is ApiException && error.statusCode != 401) {
         val message = error.detail?.trim()?.takeIf { it.isNotEmpty() }
             ?: error.message?.trim()?.takeIf { it.isNotEmpty() }
@@ -313,14 +316,11 @@ private fun serverFailureMessage(fallback: String, error: Throwable): String {
     return fallback
 }
 
-internal fun unexpectedFailureMessage(error: Throwable): String {
-    if (error is ApiException && error.statusCode != 401) {
-        val message = error.detail?.trim()?.takeIf { it.isNotEmpty() }
-            ?: error.message?.trim()?.takeIf { it.isNotEmpty() }
-        if (message != null) return message.take(MAX_ERROR_MESSAGE_LENGTH)
-    }
-    return "Something went wrong. Try again."
-}
+private fun serverFailureMessage(fallback: String, error: Throwable): String =
+    failureMessage(fallback, error)
+
+internal fun unexpectedFailureMessage(error: Throwable): String =
+    failureMessage("Something went wrong. Try again.", error)
 
 /** Pure request assembly, kept separate so the wire shape can be tested directly (D6). */
 internal fun buildChatCompletionRequest(

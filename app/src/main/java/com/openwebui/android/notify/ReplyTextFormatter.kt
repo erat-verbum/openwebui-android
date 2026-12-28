@@ -1,5 +1,7 @@
 package com.openwebui.android.notify
 
+import com.openwebui.android.core.cleanChatTitle
+
 /** Pure formatting helpers for notification text (D8, R12). */
 object ReplyTextFormatter {
     private const val FALLBACK_REPLY = "Your reply is ready."
@@ -41,8 +43,8 @@ object ReplyTextFormatter {
 
     /** Chat title for a notification, with a fallback for untitled new chats. */
     fun notificationTitle(title: String?): String {
-        val trimmed = title?.trim().orEmpty()
-        return if (trimmed.isEmpty()) FALLBACK_TITLE else trimmed
+        val cleaned = cleanChatTitle(title)
+        return if (cleaned.isEmpty()) FALLBACK_TITLE else cleaned
     }
 
     private fun cleanMarkdown(text: String?): String {

@@ -107,6 +107,8 @@ class ReplyTextFormatterTest {
         assertEquals("New chat", ReplyTextFormatter.notificationTitle(""))
         assertEquals("New chat", ReplyTextFormatter.notificationTitle("   "))
         assertEquals("My chat", ReplyTextFormatter.notificationTitle("  My chat  "))
+        assertEquals("My chat", ReplyTextFormatter.notificationTitle("My chat / Open WebUI"))
+        assertEquals("New chat", ReplyTextFormatter.notificationTitle("Open WebUI"))
     }
 
     @Test

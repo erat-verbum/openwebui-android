@@ -1,5 +1,25 @@
 # Changelog
 
+## 1.5.0
+
+- Fixed a browser sign-in → chat hang: WebView creation/navigation requested while the
+  Activity is stopped is deferred until it is started, tether bridge requests time out
+  instead of hanging Open WebUI's splash screen, and cancelling browser sign-in during
+  exchange no longer saves tokens.
+- Performance: decrypted tokens are cached in memory instead of hitting Android Keystore
+  on every request, static SPA assets bypass native subresource interception, the
+  profile-menu observer is throttled, prompt edits are debounced, auth recovery pauses
+  in the background, reply notifications skip unnecessary snapshot fetches, and cache
+  cleanup/cookie clearing runs safely off the critical path.
+- Correctness: preserved notification/deep-link intents across process recreation,
+  hardened ReplyWatchService restart/outcome handling and wall-clock file-processing
+  deadlines, fixed compatibility-check races and web-only teardown, cleared notifications
+  when chats are opened in the web UI, fixed notification permission/revocation cleanup,
+  restored Ask-with-text handoffs, showed share previews during progress/errors, and
+  hardened malformed share extras.
+- Cleanup: deduplicated AppController routing/sign-out cleanup, removed dead legacy code,
+  duplicated title-cleaning JS and unused constants/dependencies, and stabilized tests.
+
 ## 1.4.3
 
 - Opening a chat from an Android reply notification now dismisses Open WebUI's own duplicate

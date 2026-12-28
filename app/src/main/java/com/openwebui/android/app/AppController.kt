@@ -16,7 +16,9 @@ import com.openwebui.android.ui.SetupUiState
 import com.openwebui.android.ui.SignInUiState
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -26,6 +28,8 @@ import kotlinx.coroutines.withContext
 
 private const val NON_LOCAL_HTTP_ERROR =
     "Plain HTTP is only allowed for a server on your local network. Use HTTPS or a local address."
+
+private const val SHARE_PROMPT_DEBOUNCE_MILLIS = 300L
 
 private const val NATIVE_FEATURES_DISABLED_MESSAGE =
     "Chat still works, but reply notifications and sharing are disabled because this server " +
@@ -54,7 +58,7 @@ interface WebActions {
     fun loadChat(chatId: String)
     fun openNewChatAndPrefill(text: String)
     fun openWebUrl(url: String) {}
-    fun clearWebData()
+    suspend fun clearWebData()
     fun destroyWebView()
 }
 
@@ -76,6 +80,7 @@ class AppController(
     private val appVersion: String,
     private val scope: CoroutineScope,
     private val canLaunchUi: () -> Boolean = { true },
+    private val onSessionCleanupPendingChange: (Boolean) -> Unit = {},
 ) {
     private val _state = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = _state.asStateFlow()
@@ -92,6 +97,8 @@ class AppController(
     private var currentSettings = AppSettings()
     private var setupCheckGeneration = 0L
     private var setupGeneration = 0L
+    private var compatibilityCheckGeneration = 0L
+    private var promptPersistJob: Job? = null
     private var activeBrowserSignIn: BrowserSignIn? = null
     private var browserSignInGeneration = 0L
 
@@ -102,6 +109,7 @@ class AppController(
         prefillText: String? = null,
         openSettings: Boolean = false,
         restoreWebUrl: String? = null,
+        pendingSessionCleanup: Boolean = false,
     ) {
         if (started) return
         started = true
@@ -120,13 +128,22 @@ class AppController(
             }
         }
         scope.launch {
-            val loaded = settingsStore.current()
+            if (pendingSessionCleanup) {
+                try {
+                    withContext(NonCancellable) {
+                        clearLocalSessionState()
+                    }
+                } finally {
+                    onSessionCleanupPendingChange(false)
+                }
+            }
+            var loaded = settingsStore.current()
             currentSettings = loaded
             val signedIn = authRepository.awaitLoaded()
             when (initialDestination(loaded, signedIn)) {
                 AppDestination.SETUP -> showSetup(isFirstRun = true, url = "")
                 AppDestination.SIGN_IN -> showSignIn(loaded.serverUrl.orEmpty())
-                AppDestination.CHAT -> if (!loaded.nativeFeaturesAvailable && !signedIn) {
+                AppDestination.CHAT -> if (!loaded.nativeFeaturesAvailable) {
                     enterWebOnly(loaded.serverUrl.orEmpty())
                 } else {
                     applyDestinationAfterAuth()
@@ -155,12 +172,8 @@ class AppController(
                     _state.update { it.copy(screen = Screen.CHAT) }
                 }
                 when {
-                    openChatId != null -> {
-                        if (_state.value.screen != Screen.CHAT) _state.update { it.copy(screen = Screen.CHAT) }
-                        openChatInternal(openChatId)
-                    }
+                    openChatId != null -> openChatInternal(openChatId)
                     prefillText != null -> {
-                        if (_state.value.screen != Screen.CHAT) _state.update { it.copy(screen = Screen.CHAT) }
                         webActions.ensureController(_state.value.serverUrl)
                         webActions.openNewChatAndPrefill(prefillText)
                     }
@@ -349,19 +362,7 @@ class AppController(
                 val changingServer = !isFirstRun && !oldUrl.isNullOrBlank() && oldUrl != url
                 if (changingServer) {
                     // R3: changing the server signs out and clears local data except the new address.
-                    try {
-                        try {
-                            authRepository.signOut()
-                        } catch (e: CancellationException) {
-                            withContext(NonCancellable) { clearLocalSessionState() }
-                            throw e
-                        } catch (_: Exception) {
-                        }
-                        withContext(NonCancellable) { clearLocalSessionState() }
-                    } catch (e: CancellationException) {
-                        throw e
-                    } catch (_: Exception) {
-                    }
+                    revokeAndClearLocalState()
                 }
                 if (_state.value.screen != Screen.SETUP ||
                     setupGeneration != requestGeneration ||
@@ -379,7 +380,12 @@ class AppController(
                 )
                 _state.update { it.copy(setup = it.setup.copy(saving = false, checking = false)) }
                 if (!isFirstRun && oldUrl == url && authRepository.isSignedIn.value) {
-                    applyDestinationAfterAuth()
+                    if (supported) {
+                        applyDestinationAfterAuth()
+                    } else {
+                        clearPendingForUnsupportedServer()
+                        enterWebOnly(url)
+                    }
                 } else if (!supported) {
                     // D2: unsupported version still chats through Open WebUI's own web UI.
                     enterWebOnly(url)
@@ -451,46 +457,87 @@ class AppController(
         }
     }
 
-    /** Enters web-only chat through Open WebUI's browser login for an unsupported server (D2). */
-    private fun enterWebOnly(serverUrl: String) {
-        val url = serverUrl.ifBlank { currentSettings.serverUrl.orEmpty() }
-        val chatId = pendingChatId
-        val prefill = pendingPrefill
-        val openSettings = pendingOpenSettings
-        val restoreUrl = pendingWebUrl
+    private data class PendingDestination(
+        val chatId: String?,
+        val prefill: String?,
+        val openSettings: Boolean,
+        val restoreUrl: String?,
+    )
+
+    private fun takePendingDestination(): PendingDestination {
+        val destination = PendingDestination(
+            chatId = pendingChatId,
+            prefill = pendingPrefill,
+            openSettings = pendingOpenSettings,
+            restoreUrl = pendingWebUrl,
+        )
         pendingChatId = null
         pendingPrefill = null
         pendingOpenSettings = false
         pendingWebUrl = null
-        _state.update { it.copy(screen = Screen.CHAT, serverUrl = url, webOnly = true) }
-        if (url.isBlank()) return
+        return destination
+    }
+
+    private fun applyPendingDestination(serverUrl: String, destination: PendingDestination) {
+        if (serverUrl.isBlank()) return
         when {
-            chatId != null -> {
-                webActions.ensureController(url)
-                webActions.loadChat(chatId)
-                clearReplyNotification(chatId)
+            destination.chatId != null -> openChatInternal(destination.chatId)
+            destination.prefill != null -> {
+                webActions.ensureController(serverUrl)
+                webActions.openNewChatAndPrefill(destination.prefill)
             }
-            prefill != null -> {
-                webActions.ensureController(url)
-                webActions.openNewChatAndPrefill(prefill)
-            }
-            openSettings -> {
-                webActions.ensureController(url)
+            destination.openSettings -> {
+                webActions.ensureController(serverUrl)
                 webActions.loadHome()
                 showSettings()
             }
-            restoreUrl != null -> {
-                webActions.ensureController(url)
-                webActions.openWebUrl(restoreUrl)
+            destination.restoreUrl != null -> {
+                webActions.ensureController(serverUrl)
+                webActions.openWebUrl(destination.restoreUrl)
             }
             else -> {
-                webActions.ensureController(url)
+                webActions.ensureController(serverUrl)
                 webActions.loadHome()
             }
         }
     }
 
+    /** Enters web-only chat through Open WebUI's browser login for an unsupported server (D2). */
+    private fun enterWebOnly(serverUrl: String) {
+        val url = serverUrl.ifBlank { currentSettings.serverUrl.orEmpty() }
+        val destination = takePendingDestination()
+        _state.update { it.copy(screen = Screen.CHAT, serverUrl = url, webOnly = true) }
+        applyPendingDestination(url, destination)
+    }
+
+    private suspend fun revokeAndClearLocalState(skipRemote: Boolean = false) {
+        onSessionCleanupPendingChange(true)
+        try {
+            if (!skipRemote) {
+                try {
+                    authRepository.signOut()
+                } catch (e: CancellationException) {
+                    withContext(NonCancellable) { clearLocalSessionState() }
+                    throw e
+                } catch (_: Exception) {
+                }
+            }
+            withContext(NonCancellable) { clearLocalSessionState() }
+        } finally {
+            onSessionCleanupPendingChange(false)
+        }
+    }
+
+    private fun clearPendingForUnsupportedServer() {
+        pendingChatTracker.clear()
+        clearAllNotifications()
+        notificationPermissionRequested = false
+    }
+
     private suspend fun clearLocalSessionState() {
+        promptPersistJob?.cancel()
+        promptPersistJob = null
+        authRepository.clearLocalTokens()
         pendingChatTracker.clear()
         webActions.clearWebData()
         webActions.destroyWebView()
@@ -501,10 +548,11 @@ class AppController(
             explainPrompt = null,
             summarizePrompt = null,
         )
+        notificationPermissionRequested = false
         pendingWebUrl = null
     }
 
-    private fun sessionLost() {
+    private suspend fun sessionLost() {
         pendingChatTracker.clear()
         webActions.clearWebData()
         webActions.destroyWebView()
@@ -752,37 +800,9 @@ class AppController(
 
     private fun applyDestinationAfterAuth() {
         val serverUrl = currentSettings.serverUrl.orEmpty()
-        val chatId = pendingChatId
-        val prefill = pendingPrefill
-        val openSettings = pendingOpenSettings
-        val restoreUrl = pendingWebUrl
-        pendingChatId = null
-        pendingPrefill = null
-        pendingOpenSettings = false
-        pendingWebUrl = null
-
+        val destination = takePendingDestination()
         _state.update { it.copy(screen = Screen.CHAT, serverUrl = serverUrl, webOnly = false) }
-        if (serverUrl.isBlank()) return
-        when {
-            chatId != null -> openChatInternal(chatId)
-            prefill != null -> {
-                webActions.ensureController(serverUrl)
-                webActions.openNewChatAndPrefill(prefill)
-            }
-            openSettings -> {
-                webActions.ensureController(serverUrl)
-                webActions.loadHome()
-                showSettings()
-            }
-            restoreUrl != null -> {
-                webActions.ensureController(serverUrl)
-                webActions.openWebUrl(restoreUrl)
-            }
-            else -> {
-                webActions.ensureController(serverUrl)
-                webActions.loadHome()
-            }
-        }
+        applyPendingDestination(serverUrl, destination)
     }
 
     // ---- Chat ----
@@ -791,6 +811,10 @@ class AppController(
         webActions.ensureController(_state.value.serverUrl)
         webActions.loadChat(chatId)
         clearReplyNotification(chatId)
+    }
+
+    fun onChatOpened(chatId: String) {
+        if (chatId.isNotBlank()) clearReplyNotification(chatId)
     }
 
     fun onOpenSettings() {
@@ -822,6 +846,7 @@ class AppController(
 
     private fun checkServerCompatibility(serverUrl: String) {
         if (serverUrl.isBlank()) return
+        val generation = ++compatibilityCheckGeneration
         scope.launch {
             val result = try {
                 api.checkServer(serverUrl)
@@ -830,18 +855,22 @@ class AppController(
             } catch (_: Exception) {
                 return@launch
             }
-            if (currentSettings.serverUrl.orEmpty() != serverUrl) return@launch
+            if (generation != compatibilityCheckGeneration || currentSettings.serverUrl.orEmpty() != serverUrl) {
+                return@launch
+            }
             when (result) {
                 is ServerCheckResult.UnsupportedVersion -> {
                     currentSettings = currentSettings.copy(nativeFeaturesAvailable = false)
                     settingsStore.setNativeFeaturesAvailable(false)
-                    pendingChatTracker.clear()
-                    clearAllNotifications()
+                    clearPendingForUnsupportedServer()
+                    webActions.destroyWebView()
                     _state.update {
                         it.copy(
+                            webOnly = true,
                             settings = it.settings.copy(
                                 nativeFeaturesAvailable = false,
                                 nativeFeaturesMessage = unsupportedVersionMessage(result.version),
+                                notificationPermissionGranted = notificationsAllowed(),
                             ),
                         )
                     }
@@ -854,6 +883,7 @@ class AppController(
                             settings = it.settings.copy(
                                 nativeFeaturesAvailable = true,
                                 nativeFeaturesMessage = null,
+                                notificationPermissionGranted = notificationsAllowed(),
                             ),
                         )
                     }
@@ -869,7 +899,12 @@ class AppController(
         val state = _state.value
         if (state.screen != Screen.SETTINGS) return
         if (state.settings.busy || signingOut) return
-        _state.update { it.copy(screen = Screen.CHAT) }
+        flushSharePrompts()
+        if (state.webOnly) {
+            enterWebOnly(state.settings.serverUrl)
+        } else {
+            _state.update { it.copy(screen = Screen.CHAT) }
+        }
     }
 
     fun onChangeServer() {
@@ -887,13 +922,11 @@ class AppController(
             )
         }
         currentSettings = currentSettings.copy(notificationsEnabled = enabled)
-        scope.launch {
-            settingsStore.setNotificationsEnabled(enabled)
-            if (!enabled) {
-                pendingChatTracker.clear()
-                clearAllNotifications()
-            }
+        if (!enabled) {
+            pendingChatTracker.clear()
+            clearAllNotifications()
         }
+        scope.launch { settingsStore.setNotificationsEnabled(enabled) }
         if (enabled && currentSettings.nativeFeaturesAvailable && !notificationsAllowed()) {
             requestNotificationPermission()
         }
@@ -923,6 +956,18 @@ class AppController(
     private fun persistSharePrompts() {
         val explain = currentSettings.explainPrompt
         val summarize = currentSettings.summarizePrompt
+        promptPersistJob?.cancel()
+        promptPersistJob = scope.launch {
+            delay(SHARE_PROMPT_DEBOUNCE_MILLIS)
+            settingsStore.setSharePrompts(explain, summarize)
+        }
+    }
+
+    private fun flushSharePrompts() {
+        val explain = currentSettings.explainPrompt
+        val summarize = currentSettings.summarizePrompt
+        promptPersistJob?.cancel()
+        promptPersistJob = null
         scope.launch { settingsStore.setSharePrompts(explain, summarize) }
     }
 
@@ -946,7 +991,7 @@ class AppController(
         _state.update {
             it.copy(
                 settings = it.settings.copy(
-                    notificationPermissionGranted = allowed || granted,
+                    notificationPermissionGranted = allowed,
                 ),
             )
         }
@@ -955,6 +1000,11 @@ class AppController(
     /** Re-reads the system permission when returning to the app from Android settings. */
     fun refreshNotificationPermissionState() {
         val allowed = notificationsAllowed()
+        val wasGranted = _state.value.settings.notificationPermissionGranted
+        if (wasGranted && !allowed && currentSettings.notificationsEnabled) {
+            onNotificationPermissionResult(false)
+            return
+        }
         _state.update { state ->
             if (state.settings.notificationPermissionGranted == allowed) {
                 state
@@ -971,20 +1021,7 @@ class AppController(
         scope.launch {
             val webOnly = _state.value.webOnly
             try {
-                try {
-                    if (!webOnly) {
-                        try {
-                            authRepository.signOut()
-                        } catch (e: CancellationException) {
-                            withContext(NonCancellable) { clearLocalSessionState() }
-                            throw e
-                        } catch (_: Exception) {
-                        }
-                    }
-                    withContext(NonCancellable) { clearLocalSessionState() }
-                } catch (e: CancellationException) {
-                    throw e
-                }
+                revokeAndClearLocalState(skipRemote = webOnly)
                 if (webOnly) {
                     // Web-only mode has no native session; clearing web data returns to the
                     // server's own login page in the WebView.

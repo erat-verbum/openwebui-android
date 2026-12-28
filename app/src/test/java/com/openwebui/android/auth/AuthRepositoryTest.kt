@@ -572,6 +572,44 @@ class AuthRepositoryTest {
     }
 
     @Test
+    fun browserSignInCancelDuringExchangeDoesNotSaveTokens() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{"session_id":"session-browser"}"""))
+        val exchangeReceived = java.util.concurrent.CountDownLatch(1)
+        val releaseExchange = java.util.concurrent.CountDownLatch(1)
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                if (request.path == "/api/v1/auths/sessions/exchange") {
+                    exchangeReceived.countDown()
+                    releaseExchange.await(2, java.util.concurrent.TimeUnit.SECONDS)
+                    return MockResponse().setBody(credentialsBody(access = "cancelled-access"))
+                }
+                return MockResponse().setBody("""{"session_id":"session-browser"}""")
+            }
+        }
+        val deps = deps()
+        val browser = deps.repo.startBrowserSignIn().getOrThrow()
+        val requestBody = bodyObject(server.takeRequest())
+        val redirectUri = (requestBody["redirect_uri"] as JsonPrimitive).content
+        val state = (requestBody["state"] as JsonPrimitive).content
+        val deferred = async(Dispatchers.Default) { browser.awaitCallback() }
+        withSocket(redirectUri) { socket ->
+            socket.getOutputStream().write(
+                ("GET /callback?code=code-123&state=$state HTTP/1.1\r\n" +
+                    "Host: 127.0.0.1\r\nConnection: close\r\n\r\n").toByteArray(),
+            )
+            socket.getOutputStream().flush()
+            runCatching { socket.getInputStream().readBytes() }
+        }
+        assertTrue(exchangeReceived.await(2, java.util.concurrent.TimeUnit.SECONDS))
+        browser.cancel()
+        releaseExchange.countDown()
+        val outcome = withTimeout(2_000) { deferred.await() }
+        assertTrue(outcome is SignInOutcome.Failed)
+        assertNull(deps.tokenStore.tokens)
+        assertTrue(!deps.repo.isSignedIn.value)
+    }
+
+    @Test
     fun browserSignInRequestFailureIsReturnedAsFailure() = runBlocking {
         server.enqueue(MockResponse().setResponseCode(403).setBody("""{"detail":"Not allowed"}"""))
         val result = deps().repo.startBrowserSignIn()

@@ -29,6 +29,7 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -104,6 +105,9 @@ class AppControllerTest {
             isSignedIn.value = false
         }
 
+        override suspend fun clearLocalTokens() {
+            isSignedIn.value = false
+        }
     }
 
     private class FakeBrowserSignIn(
@@ -133,7 +137,7 @@ class AppControllerTest {
             return deferred?.await() ?: checkResult
         }
 
-        override suspend fun uploadFile(accessToken: String, fileName: String, mimeType: String, bytes: ByteArray): UploadedFile =
+        override suspend fun uploadFile(accessToken: String, fileName: String, mimeType: String, bytes: ByteArray, process: Boolean): UploadedFile =
             UploadedFile(id = "file-1", filename = fileName)
 
         override suspend fun startChatCompletion(accessToken: String, request: ChatCompletionRequest): ChatRunStarted =
@@ -186,7 +190,7 @@ class AppControllerTest {
             calls += "web:$url"
         }
 
-        override fun clearWebData() {
+        override suspend fun clearWebData() {
             calls += "clearWebData"
         }
 
@@ -217,6 +221,7 @@ class AppControllerTest {
         var permissionRequests = 0
         var notificationsAllowed = true
         var allowUiLaunch = true
+        var cleanupPending = false
 
         val controller = AppController(
             settingsStore = settingsStore,
@@ -232,6 +237,7 @@ class AppControllerTest {
             appVersion = "1.0.0",
             scope = bgScope,
             canLaunchUi = { allowUiLaunch },
+            onSessionCleanupPendingChange = { cleanupPending = it },
         )
 
         init {
@@ -634,6 +640,7 @@ class AppControllerTest {
         assertTrue(h.settingsStore.state.value.notificationsEnabled)
         assertEquals(1, h.permissionRequests)
 
+        h.notificationsAllowed = true
         h.controller.onNotificationPermissionResult(true)
         assertTrue(h.controller.state.value.settings.notificationPermissionGranted)
     }
@@ -1423,14 +1430,122 @@ class AppControllerTest {
         h.controller.start()
         advanceUntilIdle()
         assertEquals(Screen.CHAT, h.controller.state.value.screen)
-        assertFalse(h.controller.state.value.webOnly)
+        assertTrue(h.controller.state.value.webOnly)
+        assertEquals("home", h.web.calls.last())
 
         h.authRepository.isSignedIn.value = false
         advanceUntilIdle()
 
         assertEquals(Screen.CHAT, h.controller.state.value.screen)
         assertTrue(h.controller.state.value.webOnly)
-        assertTrue(h.web.calls.contains("clearWebData"))
         assertEquals("home", h.web.calls.last())
     }
+    @Test
+    fun staleCompatibilityCheckCannotOverrideNewerCompatibleResult() = runTest {
+        val h = Harness(this, AppSettings(serverUrl = "https://chat.example.com"))
+        h.authRepository.isSignedIn.value = true
+        h.controller.start()
+        advanceUntilIdle()
+        val first = CompletableDeferred<ServerCheckResult>()
+        val second = CompletableDeferred<ServerCheckResult>()
+        h.api.deferredChecks += first
+        h.api.deferredChecks += second
+
+        h.controller.onOpenSettings()
+        runCurrent()
+        h.controller.onSettingsBack()
+        h.controller.onOpenSettings()
+        runCurrent()
+
+        second.complete(ServerCheckResult.Compatible("https://chat.example.com", "0.14.3"))
+        advanceUntilIdle()
+        first.complete(ServerCheckResult.UnsupportedVersion("https://chat.example.com", "0.15.0"))
+        advanceUntilIdle()
+
+        assertTrue(h.controller.state.value.settings.nativeFeaturesAvailable)
+        assertTrue(h.settingsStore.state.value.nativeFeaturesAvailable)
+        assertEquals(0, h.tracker.cleared)
+        assertEquals(0, h.clearAllNotifications)
+    }
+
+    @Test
+    fun sameServerUnsupportedContinueClearsPendingAndEntersWebOnly() = runTest {
+        val h = Harness(this, AppSettings(serverUrl = "https://chat.example.com"))
+        h.authRepository.isSignedIn.value = true
+        h.controller.start()
+        advanceUntilIdle()
+        h.controller.onOpenSettings()
+        advanceUntilIdle()
+        h.tracker.track("chat-1", "Pending")
+        h.controller.onChangeServer()
+        h.api.checkResult = ServerCheckResult.UnsupportedVersion("https://chat.example.com", "0.15.0")
+        h.controller.onSetupCheck()
+        advanceUntilIdle()
+        h.controller.onSetupContinue()
+        advanceUntilIdle()
+
+        assertEquals(Screen.CHAT, h.controller.state.value.screen)
+        assertTrue(h.controller.state.value.webOnly)
+        assertFalse(h.settingsStore.state.value.nativeFeaturesAvailable)
+        assertEquals(1, h.tracker.cleared)
+        assertEquals(1, h.clearAllNotifications)
+        assertEquals("home", h.web.calls.last())
+    }
+
+    @Test
+    fun promptChangesAreDebouncedBeforePersistence() = runTest {
+        val h = Harness(this, AppSettings(serverUrl = "https://chat.example.com"))
+        h.authRepository.isSignedIn.value = true
+        h.controller.start()
+        advanceUntilIdle()
+        h.controller.onOpenSettings()
+        advanceUntilIdle()
+
+        h.controller.onExplainPromptChange("a")
+        h.controller.onExplainPromptChange("ab")
+        advanceTimeBy(299)
+        runCurrent()
+        assertNull(h.settingsStore.state.value.explainPrompt)
+
+        advanceUntilIdle()
+        assertEquals("ab", h.settingsStore.state.value.explainPrompt)
+    }
+
+    @Test
+    fun revokingNotificationPermissionInSettingsClearsPendingAndDisablesNotifications() = runTest {
+        val h = Harness(this, AppSettings(serverUrl = "https://chat.example.com"))
+        h.authRepository.isSignedIn.value = true
+        h.notificationsAllowed = true
+        h.controller.start()
+        advanceUntilIdle()
+        h.controller.onOpenSettings()
+        advanceUntilIdle()
+        assertTrue(h.controller.state.value.settings.notificationPermissionGranted)
+        h.tracker.track("chat-1", "Pending")
+
+        h.notificationsAllowed = false
+        h.controller.refreshNotificationPermissionState()
+        advanceUntilIdle()
+
+        assertFalse(h.controller.state.value.settings.notificationsEnabled)
+        assertFalse(h.controller.state.value.settings.notificationPermissionGranted)
+        assertFalse(h.settingsStore.state.value.notificationsEnabled)
+        assertEquals(1, h.tracker.cleared)
+        assertEquals(1, h.clearAllNotifications)
+    }
+
+    @Test
+    fun interruptedSignOutCleanupRunsBeforeShowingNextScreen() = runTest {
+        val h = Harness(this, AppSettings(serverUrl = "https://chat.example.com"))
+        h.authRepository.isSignedIn.value = true
+        h.controller.start(pendingSessionCleanup = true)
+        advanceUntilIdle()
+
+        assertEquals(Screen.SIGN_IN, h.controller.state.value.screen)
+        assertNull(h.settingsStore.state.value.explainPrompt)
+        assertTrue(h.web.calls.contains("clearWebData"))
+        assertTrue(h.web.calls.contains("destroyWeb"))
+        assertFalse(h.cleanupPending)
+    }
+
 }

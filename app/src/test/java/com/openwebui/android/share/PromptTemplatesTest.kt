@@ -65,11 +65,11 @@ class PromptTemplatesTest {
 
     @Test
     fun `explain with attachment uses default prompt and optional caption`() {
-        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.explainWithAttachment(null))
-        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.explainWithAttachment("   "))
+        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.explain(null))
+        assertEquals(PromptTemplates.DEFAULT_EXPLAIN_PROMPT, PromptTemplates.explain("   "))
         assertEquals(
             "> Focus on section 2\n\n${PromptTemplates.DEFAULT_EXPLAIN_PROMPT}",
-            PromptTemplates.explainWithAttachment("  Focus on section 2  "),
+            PromptTemplates.explain("  Focus on section 2  "),
         )
     }
 
@@ -81,11 +81,11 @@ class PromptTemplatesTest {
         )
         assertEquals(
             "Explain this for a 10 year old:",
-            PromptTemplates.explainWithAttachment(null, "Explain this for a 10 year old:"),
+            PromptTemplates.explain(null, "Explain this for a 10 year old:"),
         )
         assertEquals(
             "> caption\n\nExplain this for a 10 year old:",
-            PromptTemplates.explainWithAttachment("caption", "Explain this for a 10 year old:"),
+            PromptTemplates.explain("caption", "Explain this for a 10 year old:"),
         )
     }
 
@@ -110,10 +110,10 @@ class PromptTemplatesTest {
             "> Long text\n\n${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}",
             PromptTemplates.summarize(" Long text "),
         )
-        assertEquals(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT, PromptTemplates.summarizeWithAttachment(null))
+        assertEquals(PromptTemplates.DEFAULT_SUMMARIZE_PROMPT, PromptTemplates.summarize(null))
         assertEquals(
             "> caption\n\n${PromptTemplates.DEFAULT_SUMMARIZE_PROMPT}",
-            PromptTemplates.summarizeWithAttachment(" caption "),
+            PromptTemplates.summarize(" caption "),
         )
         assertEquals(
             "> Long text\n\nGive me 3 bullets:",
@@ -121,7 +121,7 @@ class PromptTemplatesTest {
         )
         assertEquals(
             "> caption\n\nGive me 3 bullets:",
-            PromptTemplates.summarizeWithAttachment("caption", "Give me 3 bullets:"),
+            PromptTemplates.summarize("caption", "Give me 3 bullets:"),
         )
     }
 

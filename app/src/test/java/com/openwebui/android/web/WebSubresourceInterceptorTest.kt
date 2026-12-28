@@ -64,7 +64,7 @@ class WebSubresourceInterceptorTest {
                 .setHeader("X-Custom", "value")
                 .setBody("hello subresource"),
         )
-        val url = server.url("/owui/assets/file.txt")
+        val url = server.url("/owui/api/file.txt")
 
         val response = interceptor.intercept(
             url,
@@ -112,13 +112,13 @@ class WebSubresourceInterceptorTest {
 
     @Test
     fun excludesMainFrameNonGetCrossOriginOutsideBaseAndExistingAuthorization() {
-        val url = server.url("/owui/assets/image.png")
+        val url = server.url("/owui/api/image.png")
 
         assertFalse(interceptor.shouldIntercept(url, "GET", isForMainFrame = true, emptyMap()))
         assertFalse(interceptor.shouldIntercept(url, "POST", isForMainFrame = false, emptyMap()))
         assertFalse(
             interceptor.shouldIntercept(
-                server.url("/other/image.png"),
+                server.url("/other/api/image.png"),
                 "GET",
                 isForMainFrame = false,
                 emptyMap(),
@@ -126,7 +126,7 @@ class WebSubresourceInterceptorTest {
         )
         assertFalse(
             interceptor.shouldIntercept(
-                server.url("/owui2/image.png"),
+                server.url("/owui2/api/image.png"),
                 "GET",
                 isForMainFrame = false,
                 emptyMap(),
@@ -156,6 +156,15 @@ class WebSubresourceInterceptorTest {
                 mapOf("authorization" to "Bearer page-token"),
             ),
         )
+        assertFalse(
+            "Static assets stay with the WebView",
+            interceptor.shouldIntercept(
+                server.url("/owui/assets/image.png"),
+                "GET",
+                isForMainFrame = false,
+                emptyMap(),
+            ),
+        )
         assertTrue(interceptor.shouldIntercept(url, "GET", isForMainFrame = false, emptyMap()))
         assertTrue(interceptor.shouldIntercept(url, "HEAD", isForMainFrame = false, emptyMap()))
 
@@ -168,7 +177,7 @@ class WebSubresourceInterceptorTest {
     @Test
     fun returnsNullWhenNoTokenAvailable() {
         provider.token = null
-        val url = server.url("/owui/assets/avatar.png")
+        val url = server.url("/owui/api/avatar.png")
 
         assertNull(interceptor.intercept(url, "GET", isForMainFrame = false, emptyMap()))
         assertEquals(0, server.requestCount)
@@ -225,9 +234,9 @@ class WebSubresourceInterceptorTest {
             server.enqueue(
                 MockResponse()
                     .setResponseCode(302)
-                    .setHeader("Location", other.url("/owui/target").toString()),
+                    .setHeader("Location", other.url("/owui/api/target").toString()),
             )
-            val url = server.url("/owui/redirecting")
+            val url = server.url("/owui/api/redirecting")
 
             val response = interceptor.intercept(url, "GET", isForMainFrame = false, emptyMap())
 
@@ -257,5 +266,9 @@ class WebSubresourceInterceptorTest {
         assertTrue(isSkippedResponseHeader("Content-Length"))
         assertTrue(isSkippedResponseHeader("Transfer-Encoding"))
         assertFalse(isSkippedResponseHeader("Content-Type"))
+        assertTrue(isApiPathUnderBasePath("/api/v1/files/x", normalizedBaseUrl("https://example.com/")))
+        assertTrue(isApiPathUnderBasePath("/owui/api/v1/files/x", normalizedBaseUrl("https://example.com/owui/")))
+        assertFalse(isApiPathUnderBasePath("/owui/_app/immutable/x.js", normalizedBaseUrl("https://example.com/owui/")))
+        assertFalse(isApiPathUnderBasePath("/owui/apiary/x", normalizedBaseUrl("https://example.com/owui/")))
     }
 }

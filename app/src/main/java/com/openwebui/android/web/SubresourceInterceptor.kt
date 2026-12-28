@@ -43,6 +43,9 @@ internal class WebSubresourceInterceptor(
             return false
         }
         if (!isUrlUnderBasePath(url, baseUrl)) return false
+        // Static SPA assets do not need bearer auth; intercept only backend API requests (file
+        // content, images, media) so the WebView can load/cache bundles directly.
+        if (!isApiPathUnderBasePath(url.encodedPath, baseUrl)) return false
         if (headers.keys.any { it.equals("Authorization", ignoreCase = true) }) return false
         return true
     }
@@ -238,6 +241,15 @@ internal fun isSkippedRequestHeader(name: String): Boolean =
 
 internal fun isSkippedResponseHeader(name: String): Boolean =
     name.lowercase() in SKIPPED_RESPONSE_HEADERS
+
+/** True when [encodedPath] is an `/api/...` path under the configured base path. */
+internal fun isApiPathUnderBasePath(encodedPath: String?, baseUrl: HttpUrl): Boolean {
+    val path = encodedPath.orEmpty()
+    if (!path.startsWith("/")) return false
+    val basePath = baseUrl.encodedPath.trimEnd('/')
+    val prefix = if (basePath.isEmpty()) "/api/" else "$basePath/api/"
+    return path == prefix.trimEnd('/') || path.startsWith(prefix)
+}
 
 /** Streams the OkHttp body and closes the owning Response when the stream is closed. */
 internal class ResponseInputStream(

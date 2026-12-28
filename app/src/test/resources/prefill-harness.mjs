@@ -8,7 +8,7 @@ const sharedText = '> hello\n\n';
 const firstLine = '> hello';
 const origin = 'https://chat.example.com';
 
-function runScenario({ withObserver }) {
+function runScenario({ withObserver, insertText = true }) {
   let now = 0;
   let nextTimerId = 1;
   const timers = [];
@@ -111,6 +111,7 @@ function runScenario({ withObserver }) {
     location: { origin },
     postMessage(data, targetOrigin) {
       posts.push({ data, targetOrigin });
+      if (!insertText) return;
       setTimeoutFn(() => {
         input.textContent = firstLine;
         for (const observer of observers) observer.trigger();
@@ -139,6 +140,17 @@ function runScenario({ withObserver }) {
   assert.equal(posts[0].targetOrigin, origin);
   assert.ok(input.focusCalls >= 1, 'initial focus attempt should run');
   assert.equal(logs.length, 0, 'keyboard marker must wait until shared text is present');
+
+  if (!insertText) {
+    runTo(5000);
+    assert.equal(logs.length, 0, 'keyboard marker must not fire when shared text never appears');
+    assert.ok(posts.length > 1, 'prompt should be retried while the composer stays empty');
+    if (withObserver) {
+      runTo(16000);
+      assert.equal(observers[0].disconnected, true, 'observer should stop at the deadline');
+    }
+    return;
+  }
 
   runTo(149);
   assert.equal(logs.length, 0, 'keyboard marker must wait for async text insertion');
@@ -181,4 +193,5 @@ function runScenario({ withObserver }) {
 
 runScenario({ withObserver: true });
 runScenario({ withObserver: false });
+runScenario({ withObserver: true, insertText: false });
 console.log('ALL OK');

@@ -69,13 +69,6 @@ class ShareViewModelTest {
             fileName: String,
             mimeType: String,
             bytes: ByteArray,
-        ): UploadedFile = error("unused")
-
-        override suspend fun uploadFile(
-            accessToken: String,
-            fileName: String,
-            mimeType: String,
-            bytes: ByteArray,
             process: Boolean,
         ): UploadedFile {
             uploadCalls++
@@ -419,6 +412,26 @@ class ShareViewModelTest {
         vm.onParseResult(ShareParseResult.Valid(textPayload))
         advanceUntilIdle()
 
+        assertEquals(ShareNavigation.OpenAskText("> hello\n\n"), vm.state.value.navigation)
+    }
+
+    @Test
+    fun `restore ask text resumes handoff instead of showing question box`() = runTest {
+        val loader = FakeLoader()
+        val api = FakeApi()
+        val vm = ShareViewModel(
+            sender = newSender(api, loader),
+            attachmentLoader = loader,
+            target = ShareTarget.Ask,
+            resolveStartupState = { error("should not run") },
+            ioDispatcher = StandardTestDispatcher(testScheduler),
+            providedScope = this,
+        )
+        vm.restore(
+            ShareSessionState(
+                uiState = ShareUiState.Ready(payload = textPayload, stage = ShareStage.Asking()),
+            ),
+        )
         assertEquals(ShareNavigation.OpenAskText("> hello\n\n"), vm.state.value.navigation)
     }
 

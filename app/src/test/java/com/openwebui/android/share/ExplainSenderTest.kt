@@ -780,6 +780,40 @@ class ExplainSenderTest {
     }
 
     @Test
+    fun `slow status call counts toward wall-clock processing deadline`() = runTest {
+        var clock = 0L
+        val f = Fixture(
+            ids = listOf("item-id", "user-id", "assistant-id", "session-id"),
+            pollTimeoutMillis = 5_000L,
+            pollNowMillis = { clock },
+        )
+        f.api.onUpload = { _, name, mime, bytes, _ ->
+            UploadedFile(
+                id = "file-1",
+                filename = name,
+                meta = UploadedFileMeta(content_type = mime, collection_name = "collection-1", size = bytes.size.toLong()),
+                data = UploadedFileData(status = "pending"),
+            )
+        }
+        f.api.onStatus = { _, _ ->
+            clock += 10_000L
+            FileProcessStatus(status = "processing")
+        }
+
+        val result = f.sender.send(
+            SharedContent.Attachment("content://docs/1", "application/pdf", "report.pdf"),
+            ExplainMode.Explain,
+        )
+
+        assertEquals(
+            SendResult.Failure("The server took too long to process the file. Try again."),
+            result,
+        )
+        assertEquals(1, f.api.pollCalls.size)
+        assertTrue(f.api.startCalls.isEmpty())
+    }
+
+    @Test
     fun `default poll timeout allows slow file processing`() {
         assertEquals(5L * 60L * 1000L, POLL_TIMEOUT_MILLIS)
     }
@@ -1053,6 +1087,7 @@ private class Fixture(
     ioDispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
     pollDelay: suspend (Long) -> Unit = {},
     pollTimeoutMillis: Long = 60_000L,
+    pollNowMillis: (() -> Long)? = null,
     nowSeconds: () -> Long = { 1_700_000_000L },
     promptProvider: suspend () -> SharePrompts = { SharePrompts() },
 ) {
@@ -1067,6 +1102,12 @@ private class Fixture(
     val watch = FakeWatchStarter()
     val loader = FakeAttachmentLoader()
     private val idQueue = ArrayDeque(ids)
+    private var syntheticPollNow = 0L
+    private val pollNow: () -> Long = pollNowMillis ?: { syntheticPollNow }
+    private val effectivePollDelay: suspend (Long) -> Unit = { millis ->
+        syntheticPollNow += millis
+        pollDelay(millis)
+    }
     val sender = ExplainSender(
         tokenProvider = tokenProvider,
         api = api,
@@ -1079,8 +1120,9 @@ private class Fixture(
             idQueue.removeFirst()
         },
         ioDispatcher = ioDispatcher,
-        pollDelay = pollDelay,
+        pollDelay = effectivePollDelay,
         pollTimeoutMillis = pollTimeoutMillis,
+        pollNowMillis = pollNow,
         canWatchReplies = canWatchReplies,
         nowSeconds = nowSeconds,
         promptProvider = promptProvider,
@@ -1139,13 +1181,6 @@ private class FakeApi : OpenWebUiApi {
     }
 
     override suspend fun checkServer(baseUrl: String): ServerCheckResult = error("unused")
-
-    override suspend fun uploadFile(
-        accessToken: String,
-        fileName: String,
-        mimeType: String,
-        bytes: ByteArray,
-    ): UploadedFile = uploadFile(accessToken, fileName, mimeType, bytes, process = true)
 
     override suspend fun uploadFile(
         accessToken: String,

@@ -68,6 +68,24 @@ class ShareActivityLogicTest {
     }
 
     @Test
+    fun `stored session with failed token refresh reports connectivity instead of signed out`() {
+        val state = resolveShareUiState(
+            settings = AppSettings(serverUrl = "https://chat.example.com"),
+            signedIn = false,
+            tokenAvailable = false,
+            payload = payload,
+            hasStoredSession = true,
+        )
+        assertEquals(
+            ShareUiState.Unavailable(
+                "Couldn't reach the server. Check your connection and try again.",
+                showOpenApp = true,
+            ),
+            state,
+        )
+    }
+
+    @Test
     fun `token availability alone counts as signed in`() {
         val state = resolveShareUiState(
             settings = AppSettings(serverUrl = "https://chat.example.com"),

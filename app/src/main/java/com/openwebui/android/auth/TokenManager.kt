@@ -19,10 +19,10 @@ import kotlinx.coroutines.sync.withLock
 import java.util.UUID
 
 /**
- * Owns the renewable session: returns cached tokens, refreshes before expiry and on 401,
- * and shares a single in-flight refresh between concurrent callers (D3).
+ * Owns the renewable session: keeps the decrypted tokens in memory, refreshes before expiry and
+ * on 401, and shares a single in-flight refresh between concurrent callers (D3).
  *
- * Token storage is loaded asynchronously off the main thread; [isSignedIn] starts false and
+ * Token storage is loaded asynchronously off the main thread once; [isSignedIn] starts false and
  * flips once loading completes. Suspend callers can await [ensureLoaded] or simply call any of
  * the token methods, which wait for loading first.
  */
@@ -36,6 +36,7 @@ class TokenManager(
     private val loaded = CompletableDeferred<Unit>()
     private var inFlight: CompletableDeferred<String?>? = null
     private var generation: Long = 0L
+    private var cachedTokens: AuthTokens? = null
 
     private val signedIn = MutableStateFlow(false)
     val isSignedIn: StateFlow<Boolean> = signedIn.asStateFlow()
@@ -51,6 +52,7 @@ class TokenManager(
                     null
                 }
                 mutex.withLock {
+                    cachedTokens = tokens
                     signedIn.value = tokens != null
                 }
             } finally {
@@ -64,7 +66,10 @@ class TokenManager(
         loaded.await()
     }
 
-    override suspend fun accessToken(forceRefresh: Boolean): String? {
+    override suspend fun accessToken(forceRefresh: Boolean): String? =
+        accessTokenLease(forceRefresh)?.token
+
+    override suspend fun accessTokenLease(forceRefresh: Boolean): AccessTokenLease? {
         ensureLoaded()
         return getOrRefresh(forceRefresh = forceRefresh, failedToken = null)
     }
@@ -76,47 +81,73 @@ class TokenManager(
 
     override suspend fun hasSession(): Boolean {
         ensureLoaded()
-        return mutex.withLock { tokenStore.load() != null }
+        return mutex.withLock {
+            val hasSession = cachedTokens != null
+            if (signedIn.value != hasSession) signedIn.value = hasSession
+            hasSession
+        }
     }
 
     suspend fun saveTokens(tokens: AuthTokens) {
         ensureLoaded()
         var stale: CompletableDeferred<String?>? = null
-        mutex.withLock {
-            generation++
-            stale = inFlight
-            inFlight = null
-            tokenStore.save(tokens)
-            signedIn.value = true
+        var thrown: Throwable? = null
+        try {
+            mutex.withLock {
+                generation++
+                stale = inFlight
+                inFlight = null
+                tokenStore.save(tokens)
+                cachedTokens = tokens
+                signedIn.value = true
+            }
+        } catch (e: Throwable) {
+            thrown = e
+            if (e is CancellationException) throw e
+        } finally {
+            stale?.complete(null)
         }
-        stale?.complete(null)
+        thrown?.let { throw it }
     }
 
     suspend fun clearTokens() {
         ensureLoaded()
         var stale: CompletableDeferred<String?>? = null
-        mutex.withLock {
-            generation++
-            stale = inFlight
-            inFlight = null
-            tokenStore.clear()
-            signedIn.value = false
+        var thrown: Throwable? = null
+        try {
+            mutex.withLock {
+                generation++
+                stale = inFlight
+                inFlight = null
+                cachedTokens = null
+                signedIn.value = false
+                tokenStore.clear()
+            }
+        } catch (e: Throwable) {
+            thrown = e
+            if (e is CancellationException) throw e
+        } finally {
+            stale?.complete(null)
         }
-        stale?.complete(null)
+        thrown?.let { throw it }
     }
 
     suspend fun currentTokens(): AuthTokens? {
         ensureLoaded()
-        return mutex.withLock { tokenStore.load() }
+        return mutex.withLock { cachedTokens }
     }
 
-    private suspend fun getOrRefresh(forceRefresh: Boolean, failedToken: String?): String? {
+    private suspend fun getOrRefresh(
+        forceRefresh: Boolean,
+        failedToken: String?,
+    ): AccessTokenLease? {
         var owner = false
         var deferred: CompletableDeferred<String?>? = null
         var context: RefreshContext? = null
+        var immediate: AuthTokens? = null
 
         mutex.withLock {
-            val tokens = tokenStore.load()
+            val tokens = cachedTokens
             if (tokens == null) {
                 signedIn.value = false
                 return null
@@ -124,11 +155,13 @@ class TokenManager(
             signedIn.value = true
 
             if (failedToken != null && tokens.accessToken != failedToken) {
-                return tokens.accessToken
+                immediate = tokens
+                return@withLock
             }
             val isFresh = clock.nowMillis() + REFRESH_MARGIN_MILLIS < tokens.accessExpiresAtMillis
             if (!forceRefresh && isFresh) {
-                return tokens.accessToken
+                immediate = tokens
+                return@withLock
             }
 
             val existing = inFlight
@@ -143,8 +176,13 @@ class TokenManager(
             }
         }
 
+        immediate?.let { return it.lease() }
+
         val shared = deferred ?: return null
-        if (!owner) return shared.await()
+        if (!owner) {
+            val token = shared.await() ?: return null
+            return mutex.withLock { cachedTokens?.takeIf { it.accessToken == token }?.lease() }
+        }
 
         val refreshContext = context ?: return null
         // The refresh runs in a manager-owned scope so cancelling the caller that happened to
@@ -164,19 +202,22 @@ class TokenManager(
                 shared.complete(result)
             }
         }
-        return shared.await()
+        val token = shared.await() ?: return null
+        return mutex.withLock { cachedTokens?.takeIf { it.accessToken == token }?.lease() }
     }
 
     private suspend fun performRefresh(context: RefreshContext): String? {
         val tokens = context.tokens
         val requestId = mutex.withLock {
             if (generation != context.generation) return null
-            val current = tokenStore.load() ?: return null
+            val current = cachedTokens ?: return null
             if (current.refreshToken != tokens.refreshToken || current.sessionId != tokens.sessionId) {
                 return null
             }
             current.pendingRefreshRequestId ?: UUID.randomUUID().toString().also { newId ->
-                tokenStore.save(current.copy(pendingRefreshRequestId = newId))
+                val updated = current.copy(pendingRefreshRequestId = newId)
+                tokenStore.save(updated)
+                cachedTokens = updated
                 newId
             }
         }
@@ -197,7 +238,7 @@ class TokenManager(
             var applied = false
             mutex.withLock {
                 if (generation == context.generation) {
-                    val current = tokenStore.load()
+                    val current = cachedTokens
                     if (
                         current != null &&
                         current.refreshToken == tokens.refreshToken &&
@@ -205,6 +246,7 @@ class TokenManager(
                         current.sessionId == tokens.sessionId
                     ) {
                         tokenStore.save(updated)
+                        cachedTokens = updated
                         signedIn.value = true
                         applied = true
                     }
@@ -217,16 +259,17 @@ class TokenManager(
             if (isUnauthorizedError(e)) {
                 mutex.withLock {
                     if (generation == context.generation) {
-                        val current = tokenStore.load()
+                        val current = cachedTokens
                         if (
                             current != null &&
                             current.refreshToken == tokens.refreshToken &&
                             current.accessToken == tokens.accessToken &&
                             current.sessionId == tokens.sessionId
                         ) {
-                            tokenStore.clear()
+                            cachedTokens = null
                             generation++
                             signedIn.value = false
+                            tokenStore.clear()
                         }
                     }
                 }
@@ -234,6 +277,9 @@ class TokenManager(
             null
         }
     }
+
+    private fun AuthTokens.lease(): AccessTokenLease =
+        AccessTokenLease(token = accessToken, expiresAtMillis = accessExpiresAtMillis)
 
     private data class RefreshContext(val tokens: AuthTokens, val generation: Long)
 

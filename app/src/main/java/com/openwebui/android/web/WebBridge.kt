@@ -1,6 +1,7 @@
 package com.openwebui.android.web
 
 import com.openwebui.android.auth.TokenProvider
+import com.openwebui.android.core.cleanChatTitle
 import com.openwebui.android.data.SettingsStore
 import com.openwebui.android.notify.PendingChatTracker
 import com.openwebui.android.notify.ReplyWatchStarter
@@ -71,6 +72,7 @@ class WebBridge(
     private val nowMillis: () -> Long = System::currentTimeMillis,
     private val settingsStore: SettingsStore? = null,
     private val onWebSignedOut: () -> Unit = {},
+    private val onChatOpened: (String) -> Unit = {},
     private val onSaveDownload: (String, String, ByteArray) -> Unit = { _, _, _ -> },
 ) {
     /**
@@ -94,6 +96,10 @@ class WebBridge(
                     }
                     null
                 }
+                "onChatOpened" -> {
+                    handleChatOpened(request.args)
+                    null
+                }
                 "saveDownload" -> {
                     handleSaveDownload(request.args)
                     null
@@ -113,11 +119,12 @@ class WebBridge(
             forceArg.isString -> forceArg.content.equals("true", ignoreCase = true)
             else -> forceArg.booleanOrNull ?: false
         }
-        val token = try {
-            runBlocking(Dispatchers.IO) { tokenProvider.accessToken(force) }
+        val lease = try {
+            runBlocking(Dispatchers.IO) { tokenProvider.accessTokenLease(force) }
         } catch (_: Throwable) {
             null
         }
+        val token = lease?.token
         if (token.isNullOrBlank()) {
             val hasSession = try {
                 runBlocking(Dispatchers.IO) { tokenProvider.hasSession() }
@@ -130,11 +137,13 @@ class WebBridge(
                 okEnvelope(replyId, null)
             }
         }
-        val expiresAt = try {
-            accessTokenExpiresAtSeconds(token, nowMillis())
-        } catch (_: Throwable) {
-            nowMillis() / 1000 + FALLBACK_ACCESS_TOKEN_LIFETIME_SECONDS
-        }
+        val now = nowMillis()
+        val expiresAt = lease?.expiresAtMillis?.let { (it / 1000L).coerceAtLeast(0L) }
+            ?: try {
+                accessTokenExpiresAtSeconds(token, now)
+            } catch (_: Throwable) {
+                now / 1000 + FALLBACK_ACCESS_TOKEN_LIFETIME_SECONDS
+            }
         val result = buildJsonObject {
             put("token", token)
             put("expiresAt", expiresAt)
@@ -155,8 +164,22 @@ class WebBridge(
         }
         val id = chatId?.trim().orEmpty()
         if (id.isEmpty()) return
-        val cleanedTitle = WebScripts.cleanChatTitle(title)
+        val cleanedTitle = cleanChatTitle(title)
         track(id, cleanedTitle)
+    }
+
+    private fun handleChatOpened(args: JsonArray) {
+        val first = args.getOrNull(0)
+        val chatId = if (first is JsonObject) {
+            first.stringField("chat_id") ?: first.stringField("chatId")
+        } else {
+            (first as? JsonPrimitive)?.takeIf { it.isString }?.content
+        }?.trim().orEmpty()
+        if (chatId.isEmpty()) return
+        try {
+            onChatOpened(chatId)
+        } catch (_: Throwable) {
+        }
     }
 
     private fun handleSaveDownload(args: JsonArray) {

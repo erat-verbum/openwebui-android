@@ -1,6 +1,8 @@
 package com.openwebui.android.web
 
+import com.openwebui.android.auth.AccessTokenLease
 import com.openwebui.android.auth.TokenProvider
+import com.openwebui.android.core.cleanChatTitle
 import com.openwebui.android.data.AppSettings
 import com.openwebui.android.data.SettingsStore
 import com.openwebui.android.notify.PendingChat
@@ -24,12 +26,18 @@ class WebBridgeTest {
         var token: String? = "token",
         var failure: Throwable? = null,
         var hasSessionValue: Boolean = false,
+        var leaseExpiresAtMillis: Long? = null,
     ) : TokenProvider {
         val forceFlags = mutableListOf<Boolean>()
         override suspend fun accessToken(forceRefresh: Boolean): String? {
             forceFlags += forceRefresh
             failure?.let { throw it }
             return token
+        }
+
+        override suspend fun accessTokenLease(forceRefresh: Boolean): AccessTokenLease? {
+            val value = accessToken(forceRefresh) ?: return null
+            return AccessTokenLease(value, leaseExpiresAtMillis)
         }
 
         override suspend fun onUnauthorized(failedToken: String?) {}
@@ -95,6 +103,7 @@ class WebBridgeTest {
         nowMillis: Long = 1_700_000_000_000L,
         settingsStore: SettingsStore? = null,
         onWebSignedOut: () -> Unit = {},
+        onChatOpened: (String) -> Unit = {},
         onSaveDownload: (String, String, ByteArray) -> Unit = { _, _, _ -> },
     ): WebBridge = WebBridge(
         tokenProvider = provider,
@@ -103,6 +112,7 @@ class WebBridgeTest {
         nowMillis = { nowMillis },
         settingsStore = settingsStore,
         onWebSignedOut = onWebSignedOut,
+        onChatOpened = onChatOpened,
         onSaveDownload = onSaveDownload,
     )
 
@@ -277,7 +287,7 @@ class WebBridgeTest {
             "Open WebUI" to "",
         )
         for ((raw, expected) in cases) {
-            assertEquals(expected, WebScripts.cleanChatTitle(raw))
+            assertEquals(expected, cleanChatTitle(raw))
         }
     }
 
@@ -489,4 +499,26 @@ class WebBridgeTest {
         bridge2.handleMessage("""{"method":"onReplyStarted","args":["chat-6","title"]}""")
         assertEquals(listOf("chat-6" to "title"), tracker.tracked)
     }
+    @Test
+    fun onChatOpenedReportsTrimmedChatIdAndIgnoresInvalid() {
+        val opened = mutableListOf<String>()
+        val webBridge = bridge(onChatOpened = { opened += it })
+        assertNull(webBridge.handleMessage("""{"method":"onChatOpened","args":[" chat-1 "]}"""))
+        assertNull(webBridge.handleMessage("""{"method":"onChatOpened","args":["   "]}"""))
+        assertEquals(listOf("chat-1"), opened)
+    }
+
+    @Test
+    fun refreshTokenReportsStoredRemainingExpiryInsteadOfFullJwtLifetime() {
+        val nowMillis = 1_700_000_000_000L
+        val token = jwt("""{"iat":1699999100,"exp":1700000000}""")
+        val provider = FakeTokenProvider(
+            token = token,
+            leaseExpiresAtMillis = nowMillis + 300_000L,
+        )
+        val webBridge = bridge(provider = provider, nowMillis = nowMillis)
+        val json = JSONObject(webBridge.handleMessage(refreshMessage(1)))
+        assertEquals(1_700_000_300L, json.getJSONObject("result").getLong("expiresAt"))
+    }
+
 }

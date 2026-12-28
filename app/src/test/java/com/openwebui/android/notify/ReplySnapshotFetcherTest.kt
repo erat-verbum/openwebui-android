@@ -54,6 +54,7 @@ class ReplySnapshotFetcherTest {
             fileName: String,
             mimeType: String,
             bytes: ByteArray,
+            process: Boolean,
         ): UploadedFile = error("unused")
 
         override suspend fun startChatCompletion(

@@ -65,6 +65,7 @@ class ChatWebViewController(
     private val onSettingsRequested: () -> Unit = {},
     private val settingsStore: SettingsStore? = null,
     private val onWebSignedOut: () -> Unit = {},
+    private val onChatOpened: (String) -> Unit = {},
     private val enableNativeBridge: Boolean = true,
 ) {
     private val baseUrl: HttpUrl = normalizedBaseUrl(serverUrl)
@@ -94,6 +95,8 @@ class ChatWebViewController(
     private var pendingPrefillText: String? = null
     private var currentUrl: String? = null
     private var pageLoaded = false
+    private var pageLoading = false
+    private var nativeBridgeActive = false
     private var destroyed = false
 
     init {
@@ -111,8 +114,11 @@ class ChatWebViewController(
         if (bridgeScripts) {
             installNativeBridge()
         }
+        nativeBridgeActive = bridgeScripts && bridgeInstalled
         installDocumentStartScripts(includeNativeBridgeScripts = bridgeScripts)
     }
+
+    internal val usesNativeBridge: Boolean get() = nativeBridgeActive
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun configureWebView() {
@@ -140,13 +146,6 @@ class ChatWebViewController(
      * interface or installing the bridge too late.
      */
     private fun installNativeBridge() {
-        if (!supportsNativeWebBridge(
-                WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER),
-                WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT),
-            )
-        ) {
-            return
-        }
         val bridge = WebBridge(
             tokenProvider = tokenProvider,
             pendingChatTracker = pendingChatTracker,
@@ -165,11 +164,24 @@ class ChatWebViewController(
                 } catch (_: Throwable) {
                 }
             },
+            onChatOpened = { chatId ->
+                try {
+                    activity.runOnUiThread {
+                        if (!destroyed) {
+                            try {
+                                this@ChatWebViewController.onChatOpened(chatId)
+                            } catch (_: Throwable) {
+                            }
+                        }
+                    }
+                } catch (_: Throwable) {
+                }
+            },
             onSaveDownload = { filename, mimeType, data ->
                 downloadSaver.save(filename, mimeType, data)
             },
         )
-        val executor = Executors.newSingleThreadExecutor { runnable ->
+        val executor = Executors.newFixedThreadPool(2) { runnable ->
             Thread(runnable, "owui-web-bridge").apply { isDaemon = true }
         }
         bridgeExecutor = executor
@@ -250,7 +262,9 @@ class ChatWebViewController(
     /** Loads the Open WebUI home (new chat) page. */
     fun loadHome() {
         pendingPrefillText = null
-        if (!destroyed) webView.loadUrl(homeUrl)
+        if (destroyed) return
+        if ((pageLoaded || pageLoading) && isSameWebPage(currentWebUrl(), homeUrl)) return
+        webView.loadUrl(homeUrl)
     }
 
     /**
@@ -284,10 +298,12 @@ class ChatWebViewController(
         if (destroyed) return
         val target = chatUrl(baseUrl, id)
         val loadedUrl = currentWebUrl()
-        if (pageLoaded && isSameWebPage(loadedUrl, target)) {
-            try {
-                webView.evaluateJavascript(WebScripts.dismissNotificationToastsScript(), null)
-            } catch (_: Throwable) {
+        if ((pageLoaded || pageLoading) && isSameWebPage(loadedUrl, target)) {
+            if (pageLoaded) {
+                try {
+                    webView.evaluateJavascript(WebScripts.dismissNotificationToastsScript(), null)
+                } catch (_: Throwable) {
+                }
             }
             return
         }
@@ -307,11 +323,7 @@ class ChatWebViewController(
      */
     fun openNewChatAndPrefill(text: String) {
         if (destroyed) return
-        val loadedUrl = try {
-            webView.url ?: currentUrl
-        } catch (_: Throwable) {
-            currentUrl
-        }
+        val loadedUrl = currentWebUrl()
         val onHome = isHomePath(loadedUrl)
         if (pageLoaded && onHome) {
             pendingPrefillText = null
@@ -340,6 +352,7 @@ class ChatWebViewController(
     /** Pauses the WebView; call from the host Activity's `onPause`. */
     fun onPause() {
         if (destroyed) return
+        cancelAuthRecovery()
         try {
             webView.onPause()
         } catch (_: Throwable) {
@@ -353,6 +366,7 @@ class ChatWebViewController(
             webView.onResume()
         } catch (_: Throwable) {
         }
+        updateAuthRecovery(currentWebUrl())
     }
 
     /** Call from the Activity's `onDestroy` to release the WebView and native bridge. */
@@ -461,12 +475,14 @@ class ChatWebViewController(
 
         override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
             pageLoaded = false
+            pageLoading = true
             currentUrl = url
             updateAuthRecovery(url)
         }
 
         override fun onPageFinished(view: WebView?, url: String?) {
             pageLoaded = true
+            pageLoading = false
             if (!url.isNullOrBlank()) currentUrl = url
             evaluateRouteCheck()
             updateAuthRecovery(url)
@@ -490,6 +506,7 @@ class ChatWebViewController(
         ) {
             if (request?.isForMainFrame != true) return
             pageLoaded = false
+            pageLoading = false
             pendingPrefillText = null
         }
     }
@@ -606,7 +623,11 @@ class ChatWebViewController(
     private fun isHomePath(url: String?): Boolean {
         if (url.isNullOrBlank()) return false
         return try {
-            val path = Uri.parse(url).encodedPath ?: return false
+            val parsed = url.toHttpUrlOrNull() ?: return false
+            if (parsed.scheme != baseUrl.scheme) return false
+            if (!parsed.host.equals(baseUrl.host, ignoreCase = true)) return false
+            if (parsed.port != baseUrl.port) return false
+            val path = parsed.encodedPath
             val normalized = if (path.endsWith("/")) path else "$path/"
             normalized == baseUrl.encodedPath
         } catch (_: Throwable) {
@@ -677,9 +698,10 @@ class ChatWebViewController(
             return
         }
         try {
-            val filename = URLUtil.guessFileName(url, contentDisposition, mimetype)
-                .ifBlank { "download" }
-                .substringAfterLast('/')
+            val filename = sanitizeDownloadFilename(
+                URLUtil.guessFileName(url, contentDisposition, mimetype),
+                fallback = "download",
+            )
             val request = DownloadManager.Request(Uri.parse(url))
                 .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                 .setTitle(filename)
@@ -733,7 +755,7 @@ class ChatWebViewController(
     }
 
     private fun updateAuthRecovery(url: String?) {
-        if (destroyed) {
+        if (destroyed || !nativeBridgeActive) {
             cancelAuthRecovery()
             return
         }

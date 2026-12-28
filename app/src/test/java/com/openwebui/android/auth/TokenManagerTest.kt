@@ -37,7 +37,11 @@ class TokenManagerTest {
     private lateinit var baseUrl: String
 
     private class FakeTokenStore(var tokens: AuthTokens? = null) : TokenStore {
-        override suspend fun load(): AuthTokens? = tokens
+        var loadCalls = 0
+        override suspend fun load(): AuthTokens? {
+            loadCalls++
+            return tokens
+        }
         override suspend fun save(tokens: AuthTokens) {
             this.tokens = tokens
         }
@@ -130,6 +134,22 @@ class TokenManagerTest {
         assertEquals("cached", manager.accessToken())
         assertTrue(manager.isSignedIn.value)
         assertTrue(api.calls.isEmpty())
+    }
+
+    @Test
+    fun keepsDecryptedTokensInMemoryInsteadOfReloadingStore() = runBlocking {
+        val clock = FakeClock(NOW)
+        val store = FakeTokenStore(tokens(access = "cached", clock = clock))
+        val manager = manager(store, clock, FakeRefreshApi())
+        manager.ensureLoaded()
+        assertEquals(1, store.loadCalls)
+
+        assertEquals("cached", manager.accessToken())
+        assertTrue(manager.hasSession())
+        assertNotNull(manager.currentTokens())
+        assertEquals("cached", manager.accessTokenLease()?.token)
+        assertEquals(NOW + 10 * 60_000L, manager.accessTokenLease()?.expiresAtMillis)
+        assertEquals(1, store.loadCalls)
     }
 
     @Test

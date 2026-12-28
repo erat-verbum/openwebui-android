@@ -66,6 +66,19 @@ class ShareIntentParserTest {
     }
 
     @Test
+    fun `malformed stream extra is treated as invalid instead of crashing`() {
+        val intent = Intent(Intent.ACTION_SEND).apply {
+            type = "application/pdf"
+            putExtra(Intent.EXTRA_STREAM, "not a uri")
+            putExtra(Intent.EXTRA_TEXT, "caption")
+        }
+        assertEquals(
+            ShareParseResult.Invalid(SharePayloadParser.MISSING_FILE),
+            ShareIntentParser.parse(intent),
+        )
+    }
+
+    @Test
     fun `action process text parses selected text`() {
         val intent = Intent(Intent.ACTION_PROCESS_TEXT).apply {
             type = "text/plain"

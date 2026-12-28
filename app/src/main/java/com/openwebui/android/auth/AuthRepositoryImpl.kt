@@ -108,10 +108,16 @@ class AuthRepositoryImpl(
             runCatching { socket.close() }
             val failure = when (e) {
                 is ApiException -> when (e.statusCode) {
-                    401, 403 -> IOException(
+                    401 -> IOException(
                         e.detail ?: "This server requires an existing session for browser sign-in.",
                         e,
                     )
+                    403 -> IOException(
+                        e.detail?.trim()?.takeIf { it.isNotEmpty() }
+                            ?: "This server does not allow browser sign-in for this account.",
+                        e,
+                    )
+                    404, 405 -> IOException(SESSION_ENDPOINT_UNSUPPORTED_MESSAGE, e)
                     else -> e
                 }
                 is IOException -> IOException("Could not reach the server. Check the address and connection.", e)
@@ -137,6 +143,10 @@ class AuthRepositoryImpl(
                 }
             }
         }
+    }
+
+    override suspend fun clearLocalTokens() {
+        withContext(NonCancellable) { tokenManager.clearTokens() }
     }
 
     private suspend fun revokeSessionBestEffort() {
@@ -307,6 +317,7 @@ class AuthRepositoryImpl(
                 is CallbackParseResult.Failed -> return SignInOutcome.Failed(callback.message)
                 CallbackParseResult.Ignore -> return SignInOutcome.Failed("Sign-in was not completed.")
             }
+            if (cancelled.get()) return SignInOutcome.Failed(CANCELLED_MESSAGE)
             return try {
                 val credentials = api.exchangeBrowserSession(
                     sessionId = sessionId,
@@ -315,7 +326,12 @@ class AuthRepositoryImpl(
                     redirectUri = redirectUri,
                     baseUrl = baseUrl,
                 )
+                if (cancelled.get()) return SignInOutcome.Failed(CANCELLED_MESSAGE)
                 tokenManager.saveTokens(credentials.toAuthTokens(clock.nowMillis()))
+                if (cancelled.get()) {
+                    tokenManager.clearTokens()
+                    return SignInOutcome.Failed(CANCELLED_MESSAGE)
+                }
                 SignInOutcome.SignedIn
             } catch (e: CancellationException) {
                 throw e

@@ -15,6 +15,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -251,23 +252,26 @@ fun ChatWebView(controller: ChatWebViewController, modifier: Modifier = Modifier
 
     // Wrap the WebView in a plain FrameLayout: hosting a WebView directly in Compose's
     // AndroidView makes some WebView versions compute CSS viewport units (vh/dvh) as 0,
-    // which collapses Open WebUI's h-dvh layout to a blank screen.
-    AndroidView(
-        factory = { context ->
-            val container = FrameLayout(context)
-            val web = controller.webView
-            (web.parent as? ViewGroup)?.removeView(web)
-            container.addView(
-                web,
-                FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT,
-                ),
-            )
-            container
-        },
-        modifier = modifier,
-    )
+    // which collapses Open WebUI's h-dvh layout to a blank screen. Key on the controller so
+    // replacing it (for example fallback web-only mode) never leaves the old WebView attached.
+    key(controller) {
+        AndroidView(
+            factory = { context ->
+                val container = FrameLayout(context)
+                val web = controller.webView
+                (web.parent as? ViewGroup)?.removeView(web)
+                container.addView(
+                    web,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+                container
+            },
+            modifier = modifier,
+        )
+    }
 }
 
 private fun acceptsImageCapture(params: WebChromeClient.FileChooserParams): Boolean =

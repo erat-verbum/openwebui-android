@@ -32,7 +32,7 @@ Download the signed APK from the **Releases** page and install it on your device
 (allow installation from your browser or file manager), or install over ADB:
 
 ```bash
-adb install -r openwebui-android-1.4.3.apk
+adb install -r openwebui-android-1.5.0.apk
 ```
 
 ## Use
@@ -180,7 +180,7 @@ non-empty completed reply.
 - [CHANGELOG.md](CHANGELOG.md) — release notes.
 - [AGENTS.md](AGENTS.md) — contributor guidelines.
 
-## Out of scope for 1.0
+## Out of scope for v1
 
 - iOS.
 - Push notifications after the app process is killed or swiped away (no FCM).

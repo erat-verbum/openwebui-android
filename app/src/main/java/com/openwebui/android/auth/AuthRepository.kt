@@ -49,4 +49,7 @@ interface AuthRepository {
      * the server address and its compatibility status (R3). Network failure still clears local state.
      */
     suspend fun signOut()
+
+    /** Clears only the locally stored tokens (used for interrupted sign-out recovery). */
+    suspend fun clearLocalTokens()
 }

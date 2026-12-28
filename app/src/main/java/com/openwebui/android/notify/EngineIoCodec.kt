@@ -19,13 +19,11 @@ object EngineIoCodec {
     const val SOCKET_CONNECT = "40"
     const val SOCKET_DISCONNECT = "41"
     const val SOCKET_EVENT = "42"
-    const val SOCKET_ACK = "43"
     const val SOCKET_CONNECT_ERROR = "44"
 
     fun isOpen(frame: String): Boolean = frame.startsWith(OPEN)
     fun isClose(frame: String): Boolean = frame == CLOSE
     fun isPing(frame: String): Boolean = frame.startsWith(PING)
-    fun isMessage(frame: String): Boolean = frame.startsWith(MESSAGE)
     fun isSocketConnect(frame: String): Boolean = frame.startsWith(SOCKET_CONNECT)
     fun isSocketDisconnect(frame: String): Boolean = frame == SOCKET_DISCONNECT || frame.startsWith("$SOCKET_DISCONNECT/")
     fun isSocketEvent(frame: String): Boolean = frame.startsWith(SOCKET_EVENT)

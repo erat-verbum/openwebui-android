@@ -5,8 +5,6 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.Assert.assertEquals
@@ -203,24 +201,6 @@ class InMemoryPendingChatTrackerTest {
     }
 
     @Test
-    fun scopeAutomaticallySweepsExpiredEntries() = runTest {
-        val clock = FakeClock(1_000L)
-        val tracker = InMemoryPendingChatTracker(
-            clock = clock,
-            timeoutMillis = 10_000L,
-            scope = backgroundScope,
-            sweepIntervalMillis = 1_000L,
-        )
-        tracker.track("chat-1")
-
-        clock.now = 11_000L
-        advanceTimeBy(1_000L)
-        runCurrent()
-
-        assertTrue(tracker.pending.value.isEmpty())
-    }
-
-    @Test
     fun clearDropsBufferedOutcomes() = runTest {
         val tracker = InMemoryPendingChatTracker(FakeClock())
         tracker.track("chat-1")
@@ -360,7 +340,7 @@ class InMemoryPendingChatTrackerTest {
         tracker.track("chat-2")
         tracker.complete("chat-2", "Fresh reply")
 
-        assertEquals(ReplyOutcome.Ready("chat-2", "Fresh reply"), tracker.outcomes.first())
+        assertEquals(ReplyOutcome.Ready("chat-2", "Fresh reply", generation = 1L), tracker.outcomes.first())
         assertNull(withTimeoutOrNull(100) { tracker.outcomes.first() })
     }
 
