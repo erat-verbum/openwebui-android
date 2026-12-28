@@ -47,6 +47,7 @@ class ReplyNotifierTest {
         assertFalse(waiting.shouldShowLights())
         assertNull(waiting.sound)
         assertFalse(waiting.shouldVibrate())
+        assertFalse(waiting.canShowBadge())
     }
 
     @Test
@@ -56,6 +57,9 @@ class ReplyNotifierTest {
         assertEquals(ReplyNotifier.CHANNEL_WAITING, notification.channelId)
         assertEquals(R.drawable.ic_stat_openwebui, notification.smallIcon.resId)
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, notification.visibility)
+        assertNull("Waiting notice must not play a sound", notification.sound)
+        assertNull("Waiting notice must not vibrate", notification.vibrate)
+        assertEquals("Waiting notice must not use default alerts", 0, notification.defaults)
         assertTrue(notification.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
         assertEquals(
             android.app.Notification.FLAG_ONLY_ALERT_ONCE,
