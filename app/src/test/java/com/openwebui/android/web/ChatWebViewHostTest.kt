@@ -1,5 +1,7 @@
 package com.openwebui.android.web
 
+import android.view.inputmethod.InputMethodManager
+import android.webkit.ConsoleMessage
 import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -7,6 +9,8 @@ import com.openwebui.android.auth.TokenProvider
 import com.openwebui.android.core.SystemClock
 import com.openwebui.android.notify.InMemoryPendingChatTracker
 import com.openwebui.android.notify.ReplyWatchStarter
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -47,6 +51,62 @@ class ChatWebViewHostTest {
         )
         controller.destroy()
     }
+
+    @Test
+    fun prefillInjectsComposerScript() {
+        val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
+        val controller = controllerFor(activity)
+        activity.setContentView(controller.webView)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val shadowWebView = shadowOf(controller.webView)
+        shadowWebView.webViewClient.onPageFinished(controller.webView, "https://chat.example.com/")
+        controller.openNewChatAndPrefill("> hello\n\n")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(
+            WebScripts.prefillComposerScript("> hello\n\n"),
+            shadowWebView.lastEvaluatedJavascript,
+        )
+        controller.destroy()
+    }
+
+    @Test
+    fun focusMarkerConsoleMessageShowsSoftKeyboard() {
+        val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
+        val controller = controllerFor(activity)
+        activity.setContentView(controller.webView)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        val shadowImm = shadowOf(
+            activity.getSystemService(InputMethodManager::class.java),
+        )
+        assertFalse(shadowImm.isSoftInputVisible)
+
+        val handled = shadowOf(controller.webView).webChromeClient.onConsoleMessage(
+            ConsoleMessage(
+                WebScripts.PREFILL_FOCUSED_MARKER,
+                "prefill.js",
+                1,
+                ConsoleMessage.MessageLevel.LOG,
+            ),
+        )
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertTrue("Focus marker should be consumed by the WebChromeClient", handled)
+        assertTrue("Soft keyboard should open after the prefill focus marker", shadowImm.isSoftInputVisible)
+        controller.destroy()
+    }
+
+    private fun controllerFor(activity: ComponentActivity): ChatWebViewController =
+        ChatWebViewController(
+            activity = activity,
+            serverUrl = "https://chat.example.com",
+            tokenProvider = NoTokens,
+            pendingChatTracker = InMemoryPendingChatTracker(SystemClock),
+            replyWatchStarter = ReplyWatchStarter { },
+            onOpenExternal = {},
+        )
 
     class HostActivity : ComponentActivity()
 }

@@ -9,8 +9,8 @@ import java.nio.file.Files
 import java.util.concurrent.TimeUnit
 
 /**
- * Executes the generated document-start JavaScript in Node against a small DOM fixture.
- * Skips when Node.js is not available on the test machine.
+ * Executes generated JavaScript (document-start hooks and Ask composer prefill) in Node
+ * against small DOM fixtures. Skips when Node.js is not available on the test machine.
  */
 class WebScriptsBehaviorTest {
     @Test
@@ -51,15 +51,47 @@ class WebScriptsBehaviorTest {
         }
     }
 
-    private fun harnessStream(): java.io.InputStream? =
+    @Test
+    fun prefillScriptWaitsForAsyncTextFocusesEndAndAnnouncesMarker() {
+        assumeTrue("Node.js is not available; skipping JS behavior test", isNodeAvailable())
+
+        val dir = Files.createTempDirectory("owui-prefill-script").toFile()
+        try {
+            val prefill = File(dir, "prefill.js").apply {
+                writeText(WebScripts.prefillComposerScript("> hello\n\n"))
+            }
+            val harness = File(dir, "prefill-harness.mjs").apply {
+                val input = harnessStream("prefill-harness.mjs")
+                    ?: error("Missing prefill-harness.mjs test resource")
+                input.use { source -> outputStream().use { source.copyTo(it) } }
+            }
+
+            val process = ProcessBuilder(
+                "node",
+                harness.absolutePath,
+                prefill.absolutePath,
+                WebScripts.PREFILL_FOCUSED_MARKER,
+            ).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            val finished = process.waitFor(20, TimeUnit.SECONDS)
+            if (!finished) process.destroyForcibly()
+            assertTrue("Node prefill behavior test timed out:\n$output", finished)
+            assertEquals("Node prefill behavior test failed:\n$output", 0, process.exitValue())
+            assertTrue(output.contains("ALL OK"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    private fun harnessStream(name: String = "web-scripts-harness.mjs"): java.io.InputStream? =
         sequenceOf(
-            javaClass.classLoader?.getResourceAsStream("web-scripts-harness.mjs"),
-            Thread.currentThread().contextClassLoader?.getResourceAsStream("web-scripts-harness.mjs"),
-            ClassLoader.getSystemClassLoader().getResourceAsStream("web-scripts-harness.mjs"),
+            javaClass.classLoader?.getResourceAsStream(name),
+            Thread.currentThread().contextClassLoader?.getResourceAsStream(name),
+            ClassLoader.getSystemClassLoader().getResourceAsStream(name),
         ).firstOrNull { it != null }
             ?: sequenceOf(
-                File("src/test/resources/web-scripts-harness.mjs"),
-                File("app/src/test/resources/web-scripts-harness.mjs"),
+                File("src/test/resources/$name"),
+                File("app/src/test/resources/$name"),
             ).firstOrNull { it.isFile }?.inputStream()
 
     private fun isNodeAvailable(): Boolean = try {
