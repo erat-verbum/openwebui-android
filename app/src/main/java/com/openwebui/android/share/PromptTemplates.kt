@@ -52,4 +52,20 @@ object PromptTemplates {
     /** Trimmed question, or null when blank. */
     fun cleanQuestion(question: String?): String? =
         question?.trim()?.takeIf { it.isNotEmpty() }
+
+    /**
+     * Composer prefill for Ask with shared text: a Markdown blockquote (`> `) of every
+     * shared line followed by a newline so the cursor starts on the next line for the
+     * user's question (D7).
+     */
+    fun askPrefill(text: String): String {
+        val normalized = text.trim()
+            .replace("\r\n", "\n")
+            .replace('\r', '\n')
+        if (normalized.isEmpty()) return ""
+        val quoted = normalized.lines().joinToString("\n") { line ->
+            if (line.isEmpty()) ">" else "> $line"
+        }
+        return "$quoted\n"
+    }
 }

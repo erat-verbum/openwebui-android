@@ -10,6 +10,8 @@ const val NATIVE_BRIDGE_NAME = "__owuiNative"
  * injected with `WebViewCompat.addDocumentStartJavaScript` or `evaluateJavascript`.
  */
 object WebScripts {
+    internal const val PREFILL_FOCUSED_MARKER = "__owui_prefill_focused"
+
     private val BRAND_SUFFIX_REGEX =
         Regex("""\s*(?:/|\||-|–|—)\s*Open\s*WebUI\s*${'$'}""", RegexOption.IGNORE_CASE)
     private val BRAND_ONLY_REGEX =
@@ -862,7 +864,10 @@ ${basePathGuardScript(basePath)}
         return """
 (function () {
   var text = $literal;
+  var firstLine = text.split('\n')[0];
   var deadline = Date.now() + 15000;
+  var observer = null;
+  var finished = false;
   function findInput() {
     var input = document.getElementById('chat-input');
     if (input) return input;
@@ -894,6 +899,52 @@ ${basePathGuardScript(basePath)}
       return false;
     }
   }
+  function hasSharedText(input) {
+    var raw = typeof input.value === 'string' ? input.value : (input.textContent || '');
+    return raw.indexOf(firstLine) !== -1;
+  }
+  function stopWatching() {
+    finished = true;
+    if (observer) {
+      try { observer.disconnect(); } catch (e) {}
+      observer = null;
+    }
+  }
+  function announceFocused() {
+    try { console.log('$PREFILL_FOCUSED_MARKER'); } catch (e) {}
+  }
+  function focusWhenReady() {
+    if (finished) return;
+    var input = findInput();
+    if (!input || !hasSharedText(input)) return;
+    if (!focusInput(input)) return;
+    setTimeout(function () {
+      focusInput(findInput());
+      announceFocused();
+    }, 50);
+    stopWatching();
+  }
+  function watchInput(input) {
+    if (observer || typeof MutationObserver !== 'function') return;
+    try {
+      observer = new MutationObserver(function () { focusWhenReady(); });
+      observer.observe(input, { childList: true, subtree: true, characterData: true });
+    } catch (e) {}
+  }
+  function scheduleFocusRetries() {
+    var delays = [100, 300, 600, 1000, 2000];
+    for (var i = 0; i < delays.length; i++) {
+      (function (delay) {
+        setTimeout(function () { focusWhenReady(); }, delay);
+      })(delays[i]);
+    }
+    setTimeout(function () {
+      if (!finished) {
+        if (focusInput(findInput())) announceFocused();
+        stopWatching();
+      }
+    }, 4000);
+  }
   function attempt() {
     var input = findInput();
     if (input) {
@@ -901,7 +952,8 @@ ${basePathGuardScript(basePath)}
         window.postMessage({ type: 'input:prompt', text: text }, window.location.origin);
       } catch (e) {}
       focusInput(input);
-      setTimeout(function () { focusInput(findInput()); }, 100);
+      watchInput(input);
+      scheduleFocusRetries();
       return;
     }
     if (Date.now() < deadline) setTimeout(attempt, 250);

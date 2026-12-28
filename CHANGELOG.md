@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.1
+
+- Ask now stages shared text and links as a Markdown quote (`> ` on each line) in the
+  composer and puts the cursor on a new line after it for the user's question. Earlier,
+  the raw shared text was inserted without quoting, and focus/keyboard could land before
+  the asynchronously applied prefill.
+
 ## 1.3.0
 
 - Android's share sheet (and the text-selection Process text menu) now lists three

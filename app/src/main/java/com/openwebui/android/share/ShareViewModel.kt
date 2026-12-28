@@ -89,7 +89,7 @@ internal class ShareViewModel(
                 _state.value = current.copy(
                     uiState = ready.copy(stage = ShareStage.Asking()),
                     lastAttempt = null,
-                    navigation = ShareNavigation.OpenAskText(content.text),
+                    navigation = ShareNavigation.OpenAskText(PromptTemplates.askPrefill(content.text)),
                 )
             }
             is SharedContent.Attachment -> {

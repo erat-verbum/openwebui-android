@@ -8,6 +8,8 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Environment
 import android.view.ViewGroup
+import android.view.inputmethod.InputMethodManager
+import android.webkit.ConsoleMessage
 import android.webkit.CookieManager
 import android.webkit.PermissionRequest
 import android.webkit.URLUtil
@@ -472,6 +474,14 @@ class ChatWebViewController(
     }
 
     private fun createWebChromeClient() = object : WebChromeClient() {
+        override fun onConsoleMessage(consoleMessage: ConsoleMessage?): Boolean {
+            if (consoleMessage?.message() == WebScripts.PREFILL_FOCUSED_MARKER) {
+                webView.post { showSoftKeyboard() }
+                return true
+            }
+            return super.onConsoleMessage(consoleMessage)
+        }
+
         override fun onShowFileChooser(
             webView: WebView?,
             filePathCallback: ValueCallback<Array<Uri>>?,
@@ -586,7 +596,17 @@ class ChatWebViewController(
     private fun evaluatePrefill(text: String) {
         if (destroyed) return
         try {
+            webView.requestFocus()
             webView.evaluateJavascript(WebScripts.prefillComposerScript(text), null)
+        } catch (_: Throwable) {
+        }
+    }
+
+    private fun showSoftKeyboard() {
+        if (destroyed) return
+        try {
+            val imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+            imm?.showSoftInput(webView, InputMethodManager.SHOW_IMPLICIT)
         } catch (_: Throwable) {
         }
     }

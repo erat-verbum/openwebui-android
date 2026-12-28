@@ -118,6 +118,18 @@ class PromptTemplatesTest {
     }
 
     @Test
+    fun `ask prefill quotes shared text and leaves cursor on a new line`() {
+        assertEquals("> hello\n", PromptTemplates.askPrefill("hello"))
+        assertEquals("> https://example.com/\n", PromptTemplates.askPrefill("  https://example.com/  "))
+        assertEquals(
+            "> First line\n> Second line\n",
+            PromptTemplates.askPrefill("First line\r\nSecond line"),
+        )
+        assertEquals("> one\n>\n> two\n", PromptTemplates.askPrefill("one\n\ntwo"))
+        assertEquals("", PromptTemplates.askPrefill("   "))
+    }
+
+    @Test
     fun `cleanQuestion trims and rejects blank`() {
         assertEquals("What is this?", PromptTemplates.cleanQuestion("  What is this?  "))
         assertNull(PromptTemplates.cleanQuestion("   "))

@@ -187,6 +187,11 @@ class WebScriptsTest {
         assertTrue(script.contains("createRange"))
         assertTrue(script.contains("15000"))
         assertTrue(script.contains("\"explain this\""))
+        assertTrue(script.contains("MutationObserver"))
+        assertTrue(script.contains("hasSharedText"))
+        assertTrue(script.contains("textContent"))
+        assertTrue(script.contains("focusWhenReady"))
+        assertTrue(script.contains(WebScripts.PREFILL_FOCUSED_MARKER))
     }
 
     @Test
