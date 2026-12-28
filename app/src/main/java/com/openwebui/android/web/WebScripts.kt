@@ -906,14 +906,55 @@ ${basePathGuardScript(basePath)}
 """.trimIndent()
 
     /**
+     * Adds or removes the app's bold-text style for the Open WebUI page. Used both at document
+     * start (when the setting is enabled) and for live toggling from Settings.
+     */
+    fun boldTextStyleScript(basePath: String = "/", enabled: Boolean = true): String {
+        val enabledLiteral = if (enabled) "true" else "false"
+        return """
+(function () {
+${basePathGuardScript(basePath)}
+  var STYLE_ID = 'owui-android-bold-text';
+  function removeStyle() {
+    try {
+      var existing = document.getElementById(STYLE_ID);
+      if (existing && existing.parentNode) existing.parentNode.removeChild(existing);
+    } catch (e) {}
+  }
+  if (!$enabledLiteral) {
+    removeStyle();
+    return;
+  }
+  function apply() {
+    try {
+      if (document.getElementById(STYLE_ID)) return;
+      var style = document.createElement('style');
+      style.id = STYLE_ID;
+      style.textContent = 'html, body, body * { font-weight: 700 !important; }';
+      var parent = document.head || document.documentElement || document.body;
+      if (!parent) {
+        document.addEventListener('DOMContentLoaded', apply, { once: true });
+        return;
+      }
+      parent.appendChild(style);
+    } catch (e) {}
+  }
+  apply();
+})();
+""".trimIndent()
+    }
+
+    /**
      * Scripts that must run before page scripts. The native bridge hooks are included only when
-     * the Tether bridge is active; the Android settings menu item is installed in both native and
-     * web-only modes.
+     * the Tether bridge is active; the Android settings menu item and bold-text style are
+     * installed in both native and web-only modes.
      */
     fun documentStartScript(
         basePath: String = "/",
         includeNativeBridgeScripts: Boolean = true,
+        boldText: Boolean = false,
     ): String = buildList {
+        if (boldText) add(boldTextStyleScript(basePath, enabled = true))
         if (includeNativeBridgeScripts) {
             add(tetherShim(basePath))
             add(replyTrackingHook(basePath))

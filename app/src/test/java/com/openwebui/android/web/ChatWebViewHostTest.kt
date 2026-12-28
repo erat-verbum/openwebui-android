@@ -143,6 +143,42 @@ class ChatWebViewHostTest {
     }
 
     @Test
+    fun togglingBoldTextEvaluatesStyleScriptOnThePage() {
+        val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
+        val controller = controllerFor(activity)
+        activity.setContentView(controller.webView)
+        shadowOf(Looper.getMainLooper()).idle()
+        val shadowWebView = shadowOf(controller.webView)
+
+        controller.setBoldTextEnabled(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(
+            WebScripts.boldTextStyleScript("/", enabled = true),
+            shadowWebView.lastEvaluatedJavascript,
+        )
+
+        controller.setBoldTextEnabled(false)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(
+            WebScripts.boldTextStyleScript("/", enabled = false),
+            shadowWebView.lastEvaluatedJavascript,
+        )
+
+        // Returning to the chat screen after Settings must re-apply the current setting.
+        shadowWebView.webViewClient.onPageFinished(controller.webView, "https://chat.example.com/")
+        controller.setBoldTextEnabled(true)
+        shadowOf(Looper.getMainLooper()).idle()
+        controller.onPause()
+        controller.onResume()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(
+            WebScripts.boldTextStyleScript("/", enabled = true),
+            shadowWebView.lastEvaluatedJavascript,
+        )
+        controller.destroy()
+    }
+
+    @Test
     fun loadChatBeforePageLoadUsesLoadUrl() {
         val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
         val controller = controllerFor(activity)

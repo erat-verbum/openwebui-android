@@ -39,6 +39,7 @@ class DataStoreSettingsStore(
                 explainPrompt = preferences[KEY_EXPLAIN_PROMPT],
                 summarizePrompt = preferences[KEY_SUMMARIZE_PROMPT],
                 translateLanguage = preferences[KEY_TRANSLATE_LANGUAGE],
+                boldText = preferences[KEY_BOLD_TEXT] ?: false,
             )
         }
         .first()
@@ -52,6 +53,10 @@ class DataStoreSettingsStore(
 
     override suspend fun setNotificationsEnabled(enabled: Boolean) {
         dataStore.edit { preferences -> preferences[KEY_NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    override suspend fun setBoldTextEnabled(enabled: Boolean) {
+        dataStore.edit { preferences -> preferences[KEY_BOLD_TEXT] = enabled }
     }
 
     override suspend fun setNativeFeaturesAvailable(available: Boolean) {
@@ -82,6 +87,7 @@ class DataStoreSettingsStore(
             preferences.remove(KEY_EXPLAIN_PROMPT)
             preferences.remove(KEY_SUMMARIZE_PROMPT)
             preferences.remove(KEY_TRANSLATE_LANGUAGE)
+            preferences.remove(KEY_BOLD_TEXT)
         }
     }
 
@@ -92,5 +98,6 @@ class DataStoreSettingsStore(
         val KEY_EXPLAIN_PROMPT = stringPreferencesKey("explain_prompt")
         val KEY_SUMMARIZE_PROMPT = stringPreferencesKey("summarize_prompt")
         val KEY_TRANSLATE_LANGUAGE = stringPreferencesKey("translate_language")
+        val KEY_BOLD_TEXT = booleanPreferencesKey("bold_text")
     }
 }

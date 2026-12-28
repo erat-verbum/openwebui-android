@@ -59,6 +59,10 @@ class AppControllerTest {
             state.value = state.value.copy(nativeFeaturesAvailable = available)
         }
 
+        override suspend fun setBoldTextEnabled(enabled: Boolean) {
+            state.value = state.value.copy(boldText = enabled)
+        }
+
         override suspend fun clearExceptServer() {
             clearExceptServerCalls++
             state.value = state.value.copy(
@@ -66,6 +70,7 @@ class AppControllerTest {
                 explainPrompt = null,
                 summarizePrompt = null,
                 translateLanguage = null,
+                boldText = false,
             )
         }
 
@@ -194,6 +199,10 @@ class AppControllerTest {
 
         override fun openWebUrl(url: String) {
             calls += "web:$url"
+        }
+
+        override fun updateBoldText(enabled: Boolean) {
+            calls += "bold:$enabled"
         }
 
         override suspend fun clearWebData() {
@@ -635,6 +644,57 @@ class AppControllerTest {
         assertEquals("Explain simply:", h.controller.state.value.settings.explainPrompt)
         assertEquals("TL;DR:", h.controller.state.value.settings.summarizePrompt)
         assertEquals("German", h.controller.state.value.settings.translateLanguage)
+    }
+
+    @Test
+    fun boldTextSettingTogglesAppliesPersistsAndClearsOnSignOut() = runTest {
+        val h = Harness(this, AppSettings(serverUrl = "https://chat.example.com"))
+        h.authRepository.isSignedIn.value = true
+        h.controller.start()
+        advanceUntilIdle()
+        h.controller.onOpenSettings()
+        advanceUntilIdle()
+
+        assertFalse(h.controller.state.value.settings.boldText)
+        assertFalse(h.controller.boldTextEnabled)
+
+        h.controller.onBoldTextChange(true)
+        advanceUntilIdle()
+        assertTrue(h.controller.state.value.settings.boldText)
+        assertTrue(h.controller.boldTextEnabled)
+        assertTrue(h.settingsStore.state.value.boldText)
+        assertTrue(h.web.calls.contains("bold:true"))
+
+        h.controller.onSettingsBack()
+        h.controller.onOpenSettings()
+        advanceUntilIdle()
+        assertTrue(h.controller.state.value.settings.boldText)
+
+        h.controller.onSignOut()
+        advanceUntilIdle()
+        assertFalse(h.controller.boldTextEnabled)
+        assertFalse(h.settingsStore.state.value.boldText)
+    }
+
+    @Test
+    fun boldTextSettingAppliesThroughWebOnlyAndPersists() = runTest {
+        val h = Harness(
+            this,
+            AppSettings(serverUrl = "https://legacy.example.com", nativeFeaturesAvailable = false),
+        )
+        h.authRepository.isSignedIn.value = true
+        h.controller.start()
+        advanceUntilIdle()
+        assertTrue(h.controller.state.value.webOnly)
+        h.controller.onOpenSettings()
+        advanceUntilIdle()
+
+        h.controller.onBoldTextChange(true)
+        advanceUntilIdle()
+        assertTrue(h.controller.state.value.settings.boldText)
+        assertTrue(h.controller.boldTextEnabled)
+        assertTrue(h.web.calls.contains("bold:true"))
+        assertTrue(h.settingsStore.state.value.boldText)
     }
 
     @Test

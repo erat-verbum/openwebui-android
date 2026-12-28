@@ -27,11 +27,13 @@ class SettingsStoreTest {
         assertNull(initial.explainPrompt)
         assertNull(initial.summarizePrompt)
         assertNull(initial.translateLanguage)
+        assertFalse(initial.boldText)
 
         store.setServerUrl("https://chat.example.com/")
         store.setNotificationsEnabled(false)
         store.setNativeFeaturesAvailable(false)
         store.setSharePrompts("Explain simply:", "Summarize in 3 bullets:", "  German  ")
+        store.setBoldTextEnabled(true)
 
         val saved = store.current()
         assertEquals("https://chat.example.com", saved.serverUrl)
@@ -40,6 +42,7 @@ class SettingsStoreTest {
         assertEquals("Explain simply:", saved.explainPrompt)
         assertEquals("Summarize in 3 bullets:", saved.summarizePrompt)
         assertEquals("German", saved.translateLanguage)
+        assertTrue(saved.boldText)
 
         store.setSharePrompts(null, "  Keep summary  ", "  Japanese  ")
         val partial = store.current()
@@ -56,6 +59,7 @@ class SettingsStoreTest {
         assertNull(cleared.explainPrompt)
         assertNull(cleared.summarizePrompt)
         assertNull(cleared.translateLanguage)
+        assertFalse(cleared.boldText)
 
         store.setNativeFeaturesAvailable(true)
         assertTrue(store.current().nativeFeaturesAvailable)

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.4
+
+- Added Settings → **Display** → **Bold text** to render all text in Open WebUI in bold for
+  readability on e-readers. The toggle applies immediately, persists across restarts, works in
+  native and web-only modes, and is cleared on sign-out or server change.
+
 ## 1.6.3
 
 - Saved blob/data downloads (chat exports, workspace PDFs, images, CSVs, and similar

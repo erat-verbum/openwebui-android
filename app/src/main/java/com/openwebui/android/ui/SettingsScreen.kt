@@ -77,6 +77,7 @@ data class SettingsUiState(
     val explainPrompt: String = PromptTemplates.DEFAULT_EXPLAIN_PROMPT,
     val summarizePrompt: String = PromptTemplates.DEFAULT_SUMMARIZE_PROMPT,
     val translateLanguage: String = PromptTemplates.DEFAULT_TRANSLATE_LANGUAGE,
+    val boldText: Boolean = false,
 )
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -91,6 +92,7 @@ fun SettingsScreen(
     onExplainPromptChange: (String) -> Unit = {},
     onSummarizePromptChange: (String) -> Unit = {},
     onTranslateLanguageChange: (String) -> Unit = {},
+    onBoldTextChange: (Boolean) -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     var showSignOutDialog by rememberSaveable { mutableStateOf(false) }
@@ -177,6 +179,40 @@ fun SettingsScreen(
                         modifier = Modifier.heightIn(min = 48.dp),
                     ) {
                         Text("Change server")
+                    }
+                }
+
+                SettingsSection(title = "Display") {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .toggleable(
+                                value = state.boldText,
+                                enabled = !state.busy,
+                                role = Role.Switch,
+                                onValueChange = onBoldTextChange,
+                            )
+                            .padding(vertical = 4.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Bold text",
+                                style = MaterialTheme.typography.bodyLarge,
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "Show all text in Open WebUI in bold. Helps readability on e-readers.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(
+                            checked = state.boldText,
+                            onCheckedChange = null,
+                            enabled = !state.busy,
+                        )
                     }
                 }
 

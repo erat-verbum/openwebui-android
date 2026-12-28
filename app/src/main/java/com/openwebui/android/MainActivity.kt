@@ -107,6 +107,10 @@ class MainActivity : ComponentActivity() {
             webActionQueue.run { webController?.loadUrl(url) }
         }
 
+        override fun updateBoldText(enabled: Boolean) {
+            webController?.setBoldTextEnabled(enabled)
+        }
+
         override suspend fun clearWebData() {
             webActionQueue.clear()
             clearWebViewData()
@@ -145,6 +149,7 @@ class MainActivity : ComponentActivity() {
                 if (::appController.isInitialized) appController.onChatOpened(chatId)
             },
             enableNativeBridge = !webOnly,
+            boldTextEnabled = if (::appController.isInitialized) appController.boldTextEnabled else false,
         )
     }
 
@@ -224,6 +229,7 @@ class MainActivity : ComponentActivity() {
                             onExplainPromptChange = appController::onExplainPromptChange,
                             onSummarizePromptChange = appController::onSummarizePromptChange,
                             onTranslateLanguageChange = appController::onTranslateLanguageChange,
+                            onBoldTextChange = appController::onBoldTextChange,
                         )
 
                         Screen.CHAT -> ChatScreen()

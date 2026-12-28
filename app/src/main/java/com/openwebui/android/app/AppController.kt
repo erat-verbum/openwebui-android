@@ -58,6 +58,7 @@ interface WebActions {
     fun loadChat(chatId: String)
     fun openNewChatAndPrefill(text: String)
     fun openWebUrl(url: String) {}
+    fun updateBoldText(enabled: Boolean) {}
     suspend fun clearWebData()
     fun destroyWebView()
 }
@@ -84,6 +85,8 @@ class AppController(
 ) {
     private val _state = MutableStateFlow(AppUiState())
     val state: StateFlow<AppUiState> = _state.asStateFlow()
+
+    val boldTextEnabled: Boolean get() = currentSettings.boldText
 
     private var started = false
     private var signingOut = false
@@ -548,6 +551,7 @@ class AppController(
             explainPrompt = null,
             summarizePrompt = null,
             translateLanguage = null,
+            boldText = false,
         )
         notificationPermissionRequested = false
         pendingWebUrl = null
@@ -840,6 +844,7 @@ class AppController(
                     explainPrompt = PromptTemplates.resolveExplainPrompt(currentSettings.explainPrompt),
                     summarizePrompt = PromptTemplates.resolveSummarizePrompt(currentSettings.summarizePrompt),
                     translateLanguage = PromptTemplates.resolveTranslateLanguage(currentSettings.translateLanguage),
+                    boldText = currentSettings.boldText,
                 ),
             )
         }
@@ -937,6 +942,13 @@ class AppController(
     fun onRequestNotificationPermission() {
         if (!currentSettings.notificationsEnabled || !currentSettings.nativeFeaturesAvailable) return
         requestNotificationPermission()
+    }
+
+    fun onBoldTextChange(enabled: Boolean) {
+        _state.update { it.copy(settings = it.settings.copy(boldText = enabled)) }
+        currentSettings = currentSettings.copy(boldText = enabled)
+        webActions.updateBoldText(enabled)
+        scope.launch { settingsStore.setBoldTextEnabled(enabled) }
     }
 
     fun onExplainPromptChange(value: String) {

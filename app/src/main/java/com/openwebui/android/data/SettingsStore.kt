@@ -6,6 +6,7 @@ package com.openwebui.android.data
  * notifications and sharing while the Web UI chat still works.
  * [explainPrompt]/[summarizePrompt] are optional custom share prompts; null means use the default.
  * [translateLanguage] is the Translate share target's language; null means use the default.
+ * [boldText] renders all text in the Open WebUI page in bold for readability on e-readers.
  */
 data class AppSettings(
     val serverUrl: String? = null,
@@ -14,6 +15,7 @@ data class AppSettings(
     val explainPrompt: String? = null,
     val summarizePrompt: String? = null,
     val translateLanguage: String? = null,
+    val boldText: Boolean = false,
 )
 
 interface SettingsStore {
@@ -21,6 +23,9 @@ interface SettingsStore {
     suspend fun setServerUrl(url: String?)
 
     suspend fun setNotificationsEnabled(enabled: Boolean)
+
+    /** Stores the Open WebUI bold-text display option (R21). */
+    suspend fun setBoldTextEnabled(enabled: Boolean) {}
 
     /** Stores the server compatibility result from setup/settings checks (D2). */
     suspend fun setNativeFeaturesAvailable(available: Boolean) {}

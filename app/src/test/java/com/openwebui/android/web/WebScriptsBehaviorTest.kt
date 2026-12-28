@@ -145,6 +145,45 @@ class WebScriptsBehaviorTest {
         }
     }
 
+    @Test
+    fun boldTextStyleScriptAppliesScopesAndRemovesStyle() {
+        assumeTrue("Node.js is not available; skipping JS behavior test", isNodeAvailable())
+
+        val dir = Files.createTempDirectory("owui-bold-text").toFile()
+        try {
+            val enableRoot = File(dir, "enable-root.js").apply {
+                writeText(WebScripts.boldTextStyleScript("/", enabled = true))
+            }
+            val enableSubpath = File(dir, "enable-subpath.js").apply {
+                writeText(WebScripts.boldTextStyleScript("/owui/", enabled = true))
+            }
+            val disable = File(dir, "disable.js").apply {
+                writeText(WebScripts.boldTextStyleScript("/", enabled = false))
+            }
+            val harness = File(dir, "bold-text-harness.mjs").apply {
+                val input = harnessStream("bold-text-harness.mjs")
+                    ?: error("Missing bold-text-harness.mjs test resource")
+                input.use { source -> outputStream().use { source.copyTo(it) } }
+            }
+
+            val process = ProcessBuilder(
+                "node",
+                harness.absolutePath,
+                enableRoot.absolutePath,
+                enableSubpath.absolutePath,
+                disable.absolutePath,
+            ).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            val finished = process.waitFor(20, TimeUnit.SECONDS)
+            if (!finished) process.destroyForcibly()
+            assertTrue("Node bold-text behavior test timed out:\n$output", finished)
+            assertEquals("Node bold-text behavior test failed:\n$output", 0, process.exitValue())
+            assertTrue(output.contains("ALL OK"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
     private fun harnessStream(name: String = "web-scripts-harness.mjs"): java.io.InputStream? =
         sequenceOf(
             javaClass.classLoader?.getResourceAsStream(name),

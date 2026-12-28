@@ -178,6 +178,41 @@ class WebScriptsTest {
     }
 
     @Test
+    fun boldTextStyleScriptAddsAndRemovesScopedStyle() {
+        val enable = WebScripts.boldTextStyleScript("/owui/", enabled = true)
+        assertTrue(enable.contains("""var __OWUI_BASE_PATH = "/owui/";"""))
+        assertTrue(enable.contains("if (!__owuiIsUnderBasePath()) return;"))
+        assertTrue(enable.contains("owui-android-bold-text"))
+        assertTrue(enable.contains("font-weight: 700 !important"))
+        assertTrue(enable.contains("html, body, body *"))
+        assertTrue(enable.contains("document.createElement('style')"))
+        assertTrue(enable.contains("appendChild(style)"))
+        assertTrue(enable.contains("DOMContentLoaded"))
+
+        val disable = WebScripts.boldTextStyleScript("/", enabled = false)
+        assertTrue(disable.contains("if (!false)"))
+        assertTrue(disable.contains("removeStyle()"))
+        assertTrue(disable.contains("removeChild(existing)"))
+    }
+
+    @Test
+    fun documentStartScriptIncludesBoldStyleOnlyWhenEnabledAndWorksInWebOnlyMode() {
+        assertFalse(WebScripts.documentStartScript().contains("owui-android-bold-text"))
+
+        val boldNative = WebScripts.documentStartScript(boldText = true)
+        assertTrue(boldNative.contains("owui-android-bold-text"))
+        assertTrue(boldNative.contains("__owuiDownloadHookInstalled"))
+
+        val boldWebOnly = WebScripts.documentStartScript(
+            includeNativeBridgeScripts = false,
+            boldText = true,
+        )
+        assertTrue(boldWebOnly.contains("owui-android-bold-text"))
+        assertFalse(boldWebOnly.contains("__owuiTetherShimInstalled"))
+        assertTrue(boldWebOnly.contains("__owuiAndroidSettingsMenuInstalled"))
+    }
+
+    @Test
     fun prefillScriptPostsSameOriginInputPromptAndFocusesComposer() {
         val script = WebScripts.prefillComposerScript("explain this")
         assertTrue(script.contains("type: 'input:prompt'"))

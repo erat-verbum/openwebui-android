@@ -68,6 +68,7 @@ class ChatWebViewController(
     private val onWebSignedOut: () -> Unit = {},
     private val onChatOpened: (String) -> Unit = {},
     private val enableNativeBridge: Boolean = true,
+    boldTextEnabled: Boolean = false,
 ) {
     private val baseUrl: HttpUrl = normalizedBaseUrl(serverUrl)
     private val origin: String = serverOrigin(baseUrl)
@@ -99,6 +100,8 @@ class ChatWebViewController(
     private var pageLoading = false
     private var nativeBridgeActive = false
     private var destroyed = false
+    private var documentStartBridgeScripts = false
+    private var boldTextEnabled = boldTextEnabled
 
     init {
         WebView.setWebContentsDebuggingEnabled(false)
@@ -112,6 +115,7 @@ class ChatWebViewController(
             WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER),
             WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT),
         )
+        documentStartBridgeScripts = bridgeScripts
         if (bridgeScripts) {
             installNativeBridge()
         }
@@ -265,13 +269,40 @@ class ChatWebViewController(
             return
         }
         try {
+            scriptHandler?.remove()
+        } catch (_: Throwable) {
+        }
+        scriptHandler = null
+        try {
             scriptHandler = WebViewCompat.addDocumentStartJavaScript(
                 webView,
-                WebScripts.documentStartScript(baseUrl.encodedPath, includeNativeBridgeScripts),
+                WebScripts.documentStartScript(
+                    basePath = baseUrl.encodedPath,
+                    includeNativeBridgeScripts = includeNativeBridgeScripts,
+                    boldText = boldTextEnabled,
+                ),
                 setOf(origin),
             )
         } catch (_: Throwable) {
             scriptHandler = null
+        }
+    }
+
+    /** Applies the bold-text display option to the current page and future navigations (R21). */
+    fun setBoldTextEnabled(enabled: Boolean) {
+        if (destroyed || boldTextEnabled == enabled) return
+        boldTextEnabled = enabled
+        installDocumentStartScripts(documentStartBridgeScripts)
+        applyBoldTextStyle()
+    }
+
+    private fun applyBoldTextStyle() {
+        try {
+            webView.evaluateJavascript(
+                WebScripts.boldTextStyleScript(baseUrl.encodedPath, boldTextEnabled),
+                null,
+            )
+        } catch (_: Throwable) {
         }
     }
 
@@ -382,6 +413,7 @@ class ChatWebViewController(
             webView.onResume()
         } catch (_: Throwable) {
         }
+        if (pageLoaded) applyBoldTextStyle()
         updateAuthRecovery(currentWebUrl())
     }
 
