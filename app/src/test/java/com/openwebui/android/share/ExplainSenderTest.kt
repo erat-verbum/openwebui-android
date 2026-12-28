@@ -84,6 +84,7 @@ class ExplainSenderTest {
             timestamp = 1_700_000_000L,
         )
         val json = Json { encodeDefaults = true }.encodeToString(request)
+        assertTrue(json, json.contains("\"stream\":true"))
         assertTrue(json, json.contains("\"parent_id\":null"))
         assertTrue(json, json.contains("\"model\":\"m\""))
         assertTrue(json, json.contains("\"session_id\":\"s\""))

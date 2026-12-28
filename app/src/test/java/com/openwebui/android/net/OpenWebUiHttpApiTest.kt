@@ -114,6 +114,7 @@ class OpenWebUiHttpApiTest {
         assertEquals("/api/chat/completions", httpRequest.path)
         assertEquals("Bearer token-abc", httpRequest.getHeader("Authorization"))
         val jsonBody = Json.parseToJsonElement(httpRequest.body.readUtf8()).jsonObject
+        assertEquals("true", (jsonBody["stream"] as JsonPrimitive).content)
         assertTrue(jsonBody.containsKey("parent_id"))
         assertEquals(JsonNull, jsonBody["parent_id"])
         assertEquals("session-1", (jsonBody["session_id"] as JsonPrimitive).content)

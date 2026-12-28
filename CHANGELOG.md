@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.1
+
+- Fixed native Explain and Summarize requests not sending `"stream": true` like the
+  Open WebUI web UI. With streaming/reasoning models this could leave the assistant reply
+  empty (the chat title and history appeared, but no answer was shown).
+
 ## 1.4.0
 
 - Explain and Summarize now include shared text or a file caption as a Markdown

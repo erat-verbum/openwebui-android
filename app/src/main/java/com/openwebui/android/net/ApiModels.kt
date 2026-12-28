@@ -72,6 +72,8 @@ data class BackgroundTasksRequest(
 @Serializable
 data class ChatCompletionRequest(
     val model: String,
+    /** Match the web UI: stream the provider response even for background runs. */
+    val stream: Boolean = true,
     @SerialName("parent_id") val parentId: String? = null,
     @SerialName("user_message") val userMessage: UserMessageRequest,
     /** Assistant placeholder message id. */
