@@ -229,4 +229,17 @@ class WebScriptsTest {
         assertTrue(script.contains("window.__owuiNotifyRoute"))
         assertTrue(script.contains("try"))
     }
+    @Test
+    fun navigateScriptClicksTemporaryAnchorAndEscapesUrl() {
+        val url = "https://chat.example.com/c/chat-1?x=\"</script>\""
+        val script = WebScripts.navigateToUrlScript(url)
+        assertTrue(script.contains("document.createElement('a')"))
+        assertTrue(script.contains("anchor.href = url"))
+        assertTrue(script.contains("parent.appendChild(anchor)"))
+        assertTrue(script.contains("anchor.click()"))
+        assertTrue(script.contains("window.location.href = url"))
+        assertTrue(script.contains(WebScripts.jsStringLiteral(url)))
+        assertFalse(script.contains("</script>"))
+    }
+
 }

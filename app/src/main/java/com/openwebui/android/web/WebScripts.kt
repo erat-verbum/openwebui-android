@@ -963,6 +963,36 @@ ${basePathGuardScript(basePath)}
 """.trimIndent()
     }
 
+    /**
+     * Client-side navigation when the Open WebUI SPA is already loaded: clicking a temporary
+     * same-origin anchor lets SvelteKit's router change routes without reloading the WebView
+     * (falling back to a normal location change if the click cannot be dispatched).
+     */
+    fun navigateToUrlScript(url: String): String {
+        val literal = jsStringLiteral(url)
+        return """
+(function () {
+  var url = $literal;
+  try {
+    if (window.location.href === url) return;
+    var anchor = document.createElement('a');
+    anchor.href = url;
+    anchor.style.display = 'none';
+    var parent = document.body || document.documentElement;
+    if (!parent) {
+      window.location.href = url;
+      return;
+    }
+    parent.appendChild(anchor);
+    anchor.click();
+    if (anchor.parentNode) anchor.parentNode.removeChild(anchor);
+  } catch (e) {
+    try { window.location.href = url; } catch (e2) {}
+  }
+})();
+""".trimIndent()
+    }
+
     /** Asks the page-side route watcher to check for a newly created chat. */
     fun notifyRouteScript(): String =
         "(function(){try{if(window.__owuiNotifyRoute)window.__owuiNotifyRoute();}catch(e){}})();"

@@ -12,6 +12,7 @@ import com.openwebui.android.notify.ReplyWatchStarter
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -95,6 +96,63 @@ class ChatWebViewHostTest {
 
         assertTrue("Focus marker should be consumed by the WebChromeClient", handled)
         assertTrue("Soft keyboard should open after the prefill focus marker", shadowImm.isSoftInputVisible)
+        controller.destroy()
+    }
+
+    @Test
+    fun loadChatOnSamePageDoesNotReload() {
+        val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
+        val controller = controllerFor(activity)
+        activity.setContentView(controller.webView)
+        shadowOf(Looper.getMainLooper()).idle()
+        val shadowWebView = shadowOf(controller.webView)
+        shadowWebView.webViewClient.onPageFinished(
+            controller.webView,
+            "https://chat.example.com/c/chat-1",
+        )
+        val before = shadowWebView.lastEvaluatedJavascript
+
+        controller.loadChat("chat-1")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(before, shadowWebView.lastEvaluatedJavascript)
+        assertNull("Same chat must not trigger a WebView reload", shadowWebView.lastLoadedUrl)
+        controller.destroy()
+    }
+
+    @Test
+    fun loadChatOnLoadedPageUsesClientSideNavigation() {
+        val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
+        val controller = controllerFor(activity)
+        activity.setContentView(controller.webView)
+        shadowOf(Looper.getMainLooper()).idle()
+        val shadowWebView = shadowOf(controller.webView)
+        shadowWebView.webViewClient.onPageFinished(controller.webView, "https://chat.example.com/")
+
+        controller.loadChat("chat-1")
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(
+            WebScripts.navigateToUrlScript("https://chat.example.com/c/chat-1"),
+            shadowWebView.lastEvaluatedJavascript,
+        )
+        assertNull("Loaded SPA should navigate without loadUrl", shadowWebView.lastLoadedUrl)
+        controller.destroy()
+    }
+
+    @Test
+    fun loadChatBeforePageLoadUsesLoadUrl() {
+        val activity = Robolectric.buildActivity(HostActivity::class.java).setup().get()
+        val controller = controllerFor(activity)
+        activity.setContentView(controller.webView)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        controller.loadChat("chat-1")
+
+        assertEquals(
+            "https://chat.example.com/c/chat-1",
+            shadowOf(controller.webView).lastLoadedUrl,
+        )
         controller.destroy()
     }
 

@@ -26,7 +26,7 @@ object ReplyNotifier {
 
     private const val PREFS_NAME = "reply_notifications"
     private const val PREFS_KEY_IDS = "posted_ids"
-    private val SMALL_ICON = R.drawable.ic_stat_reply
+    private val SMALL_ICON = R.drawable.ic_stat_openwebui
     private val lock = Any()
 
     fun ensureChannels(context: Context) {

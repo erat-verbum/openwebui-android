@@ -272,12 +272,27 @@ class ChatWebViewController(
     /** Last loaded URL for Activity state saving. */
     fun currentUrlForSave(): String? = currentWebUrl()
 
-    /** Opens an existing chat under the configured server's base path. */
+    /**
+     * Opens an existing chat under the configured server's base path. Reuses the loaded SPA
+     * (no reload for the current chat and client-side routing for another route) so notification
+     * taps open quickly; falls back to a normal load when the page is not ready.
+     */
     fun loadChat(chatId: String) {
         val id = chatId.trim()
         if (id.isEmpty()) return
         pendingPrefillText = null
-        if (!destroyed) webView.loadUrl(chatUrl(baseUrl, id))
+        if (destroyed) return
+        val target = chatUrl(baseUrl, id)
+        val loadedUrl = currentWebUrl()
+        if (pageLoaded && isSameWebPage(loadedUrl, target)) return
+        if (pageLoaded && isUrlUnderBasePath(loadedUrl, baseUrl)) {
+            try {
+                webView.evaluateJavascript(WebScripts.navigateToUrlScript(target), null)
+                return
+            } catch (_: Throwable) {
+            }
+        }
+        webView.loadUrl(target)
     }
 
     /**

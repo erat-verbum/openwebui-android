@@ -102,3 +102,13 @@ internal fun chatUrl(baseUrl: HttpUrl, chatId: String): String {
     val encoded = URLEncoder.encode(chatId, Charsets.UTF_8.name()).replace("+", "%20")
     return baseUrl.toString() + "c/" + encoded
 }
+
+/** True when two URLs point to the same page path on the same origin (query/fragment ignored). */
+internal fun isSameWebPage(current: String?, target: String?): Boolean {
+    val a = current?.toHttpUrlOrNull() ?: return false
+    val b = target?.toHttpUrlOrNull() ?: return false
+    return a.scheme == b.scheme &&
+        a.host == b.host &&
+        a.port == b.port &&
+        a.encodedPath.trimEnd('/') == b.encodedPath.trimEnd('/')
+}

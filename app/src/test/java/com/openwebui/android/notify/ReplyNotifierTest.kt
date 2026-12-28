@@ -54,7 +54,7 @@ class ReplyNotifierTest {
         val notification = ReplyNotifier.buildWaitingNotification(context)
 
         assertEquals(ReplyNotifier.CHANNEL_WAITING, notification.channelId)
-        assertEquals(R.drawable.ic_stat_reply, notification.smallIcon.resId)
+        assertEquals(R.drawable.ic_stat_openwebui, notification.smallIcon.resId)
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, notification.visibility)
         assertTrue(notification.flags and android.app.Notification.FLAG_ONGOING_EVENT != 0)
         assertEquals(
@@ -76,7 +76,7 @@ class ReplyNotifierTest {
         val notification = shadowOf(manager).getNotification("chat-1".hashCode())
         assertNotNull(notification)
         assertEquals(ReplyNotifier.CHANNEL_REPLIES, notification.channelId)
-        assertEquals(R.drawable.ic_stat_reply, notification.smallIcon.resId)
+        assertEquals(R.drawable.ic_stat_openwebui, notification.smallIcon.resId)
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, notification.visibility)
         assertEquals("Trip planning", notification.extras.getString("android.title"))
         assertEquals("Here is the answer", notification.extras.getString("android.text"))
@@ -96,7 +96,7 @@ class ReplyNotifierTest {
         val notification = shadowOf(manager).getNotification("chat-1".hashCode())
         assertNotNull(notification)
         assertEquals(ReplyNotifier.CHANNEL_REPLIES, notification.channelId)
-        assertEquals(R.drawable.ic_stat_reply, notification.smallIcon.resId)
+        assertEquals(R.drawable.ic_stat_openwebui, notification.smallIcon.resId)
         assertEquals(NotificationCompat.VISIBILITY_PRIVATE, notification.visibility)
         assertEquals("New chat", notification.extras.getString("android.title"))
         assertEquals("Reply failed: Server overloaded", notification.extras.getString("android.text"))

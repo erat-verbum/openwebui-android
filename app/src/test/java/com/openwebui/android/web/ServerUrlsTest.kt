@@ -140,4 +140,28 @@ class ServerUrlsTest {
         assertFalse(supportsNativeWebBridge(false, true))
         assertFalse(supportsNativeWebBridge(false, false))
     }
+    @Test
+    fun sameWebPageMatchesOriginAndPathIgnoringSlashQueryAndFragment() {
+        assertTrue(isSameWebPage("https://example.com/c/chat-1", "https://example.com/c/chat-1"))
+        assertTrue(isSameWebPage("https://example.com/c/chat-1/", "https://example.com/c/chat-1"))
+        assertTrue(
+            isSameWebPage(
+                "https://example.com/c/chat-1?tab=1#top",
+                "https://example.com/c/chat-1",
+            ),
+        )
+        assertTrue(
+            isSameWebPage(
+                "https://example.com/owui/c/chat-1",
+                "https://example.com/owui/c/chat-1",
+            ),
+        )
+        assertFalse(isSameWebPage("https://example.com/c/chat-1", "https://example.com/c/chat-2"))
+        assertFalse(isSameWebPage("https://example.com/c/chat-1", "https://evil.example.com/c/chat-1"))
+        assertFalse(isSameWebPage("http://example.com/c/chat-1", "https://example.com/c/chat-1"))
+        assertFalse(isSameWebPage("https://example.com:8443/c/chat-1", "https://example.com/c/chat-1"))
+        assertFalse(isSameWebPage(null, "https://example.com/c/chat-1"))
+        assertFalse(isSameWebPage("not a url", "https://example.com/c/chat-1"))
+    }
+
 }

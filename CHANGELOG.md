@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.4.2
+
+- Notification taps now reuse the loaded Open WebUI page instead of reloading the whole
+  WebView: the current chat is a no-op, and other app routes use client-side navigation.
+- The notification small icon now uses Open WebUI's OI mark instead of a generic speech
+  bubble.
+
 ## 1.4.1
 
 - Fixed native Explain and Summarize requests not sending `"stream": true` like the
