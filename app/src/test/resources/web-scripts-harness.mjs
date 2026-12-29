@@ -185,7 +185,7 @@ function runScript(code, pathname) {
   };
   sandbox.window = sandbox;
   vm.runInNewContext(code, sandbox, { filename: 'injected-hook.js' });
-  return { ...dom, observers, dispatchedEvents, location, querySelectorAll: (s) => queryAll(dom.body, s) };
+  return { ...dom, document, observers, dispatchedEvents, location, querySelectorAll: (s) => queryAll(dom.body, s) };
 }
 
 function assertHookBehavior(env) {
@@ -202,10 +202,13 @@ function assertHookBehavior(env) {
   assert.match(item.firstElementChild.innerHTML, /<svg/);
   assert.equal(item.children.length, 2, 'hotkey hint should be removed');
 
-  // Mutation callback must not duplicate the item.
-  env.observers[0].trigger();
+  // Click/keyboard events trigger retries; they must not duplicate the item.
+  function dispatchDocument(type, event = {}) {
+    for (const fn of env.document.listeners[type] || []) fn(event);
+  }
+  dispatchDocument('click', { target: env.settings });
   items = env.querySelectorAll(injectedSelector);
-  assert.equal(items.length, 1, 'mutation must not duplicate the item');
+  assert.equal(items.length, 1, 'menu retries must not duplicate the item');
 
   // Clicking closes the popup with Escape and navigates to the internal settings deep link.
   let prevented = false;
@@ -220,16 +223,17 @@ function assertHookBehavior(env) {
   assert.equal(env.location.href, 'openwebui-android://settings');
   assert.ok(env.dispatchedEvents.some((e) => e.type === 'keydown' && e.key === 'Escape'));
 
-  // Reopening the profile menu produces a new DOM; observer re-inserts before the new Settings.
+  // Reopening the profile menu produces a new DOM; the click retry re-inserts before Settings.
   env.body.removeChild(env.menu);
   const reopened = makeMenuDom();
   env.body.appendChild(reopened.menu);
   env.settings = reopened.settings;
   env.menu = reopened.menu;
-  env.observers[0].trigger();
+  dispatchDocument('click', { target: reopened.settings });
   items = env.querySelectorAll(injectedSelector);
   assert.equal(items.length, 1, 'reopened menu must get exactly one injected item');
   assert.equal(items[0].nextElementSibling, reopened.settings);
+  assert.equal(env.observers.length, 0, 'menu hook must not keep a global MutationObserver');
 }
 
 // 1. Root deployment hook behavior.

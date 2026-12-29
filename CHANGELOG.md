@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.6
+
+- Improved Open WebUI UI responsiveness by removing page-wide DOM mutation observers from the
+  injected hooks: toast suppression now uses CSS plus an observer scoped to the Sonner toaster
+  container (no subtree), and Android App Settings menu insertion is event-driven on
+  click/keyboard with short retries instead of watching every page mutation.
+
 ## 1.6.5
 
 - Fixed dictation/voice input failing after microphone permission was allowed. Added the

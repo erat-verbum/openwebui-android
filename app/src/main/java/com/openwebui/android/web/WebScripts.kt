@@ -719,6 +719,7 @@ ${basePathGuardScript(basePath)}
   var ITEM_ATTR = 'data-owui-android-app-settings';
   var ITEM_LABEL = 'Android App Settings';
   var SETTINGS_URL = 'openwebui-android://settings';
+  var RETRY_DELAYS = [0, 75, 200];
   var scheduled = false;
 
   function isSettingsButton(button) {
@@ -796,44 +797,57 @@ ${basePathGuardScript(basePath)}
         }
       }
       var target = findSettingsButton();
-      if (!target || !target.parentNode) return;
+      if (!target || !target.parentNode) return false;
       var previous = target.previousElementSibling;
-      if (previous && previous.getAttribute(ITEM_ATTR) === 'true') return;
+      if (previous && previous.getAttribute(ITEM_ATTR) === 'true') return true;
       target.parentNode.insertBefore(buildItem(target), target);
-    } catch (e) {}
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   function scheduleEnsure() {
     if (scheduled) return;
     scheduled = true;
-    try {
-      setTimeout(function () {
+    var attempt = 0;
+    function run() {
+      if (ensureMenuItem()) {
         scheduled = false;
-        ensureMenuItem();
-      }, 150);
+        return;
+      }
+      attempt++;
+      if (attempt < RETRY_DELAYS.length) {
+        try {
+          setTimeout(run, RETRY_DELAYS[attempt]);
+          return;
+        } catch (e) {}
+      }
+      scheduled = false;
+    }
+    try {
+      setTimeout(run, 0);
     } catch (e) {
       scheduled = false;
       ensureMenuItem();
     }
   }
 
-  function startObserver() {
-    ensureMenuItem();
-    try {
-      var root = document.body || document.documentElement;
-      if (!root) return;
-      var observer = new MutationObserver(function () { scheduleEnsure(); });
-      observer.observe(root, { childList: true, subtree: true });
-    } catch (e) {}
-  }
-
   try {
     if (document.readyState === 'loading') {
-      document.addEventListener('DOMContentLoaded', startObserver, { once: true });
+      document.addEventListener('DOMContentLoaded', ensureMenuItem, { once: true });
     } else {
-      startObserver();
+      ensureMenuItem();
     }
-  } catch (e) {}
+    document.addEventListener('click', scheduleEnsure, true);
+    document.addEventListener('keydown', function (event) {
+      if (!event) return;
+      var key = event.key;
+      if (key === 'Enter' || key === ' ' || key === 'ArrowDown') scheduleEnsure();
+    }, true);
+  } catch (e) {
+    try { ensureMenuItem(); } catch (e2) {}
+  }
 })();
 """.trimIndent()
 
@@ -847,6 +861,25 @@ ${basePathGuardScript(basePath)}
 ${basePathGuardScript(basePath)}
   if (window.__owuiNotificationToastSuppressionInstalled) return;
   window.__owuiNotificationToastSuppressionInstalled = true;
+
+  var STYLE_ID = 'owui-android-suppress-toasts';
+  var TOAST_SELECTOR = '[data-toast-custom]';
+  var TOASTER_SELECTOR = '[data-sonner-toaster]';
+  var toasterObserver = null;
+  var bodyObserver = null;
+
+  function ensureStyle() {
+    try {
+      if (document.getElementById(STYLE_ID)) return;
+      var style = document.createElement('style');
+      style.id = STYLE_ID;
+      style.textContent = TOAST_SELECTOR + '{display:none !important;}' +
+        '[data-sonner-toast]:has(' + TOAST_SELECTOR + '){display:none !important;}';
+      var parent = document.head || document.documentElement || document.body;
+      if (parent) parent.appendChild(style);
+      else document.addEventListener('DOMContentLoaded', ensureStyle, { once: true });
+    } catch (e) {}
+  }
 
   function dismissToast(toast) {
     if (!toast) return;
@@ -863,40 +896,59 @@ ${basePathGuardScript(basePath)}
     } catch (e) {}
   }
 
-  function findToast(node) {
+  function dismissInside(root) {
     try {
-      if (!node || node.nodeType !== 1) return null;
-      if (node.matches && node.matches('[data-toast-custom]')) return node;
-      if (node.querySelector) return node.querySelector('[data-toast-custom]');
-    } catch (e) {}
-    return null;
-  }
-
-  function dismissExisting() {
-    try {
-      var toasts = document.querySelectorAll('[data-toast-custom]');
+      var toasts = root.querySelectorAll ? root.querySelectorAll(TOAST_SELECTOR) : [];
       for (var i = toasts.length - 1; i >= 0; i--) dismissToast(toasts[i]);
     } catch (e) {}
   }
 
-  function handleMutations(records) {
+  function findToaster() {
+    try { return document.querySelector(TOASTER_SELECTOR); } catch (e) { return null; }
+  }
+
+  function attachToaster(toaster) {
     try {
-      for (var r = 0; r < records.length; r++) {
-        var added = records[r].addedNodes || [];
-        for (var i = 0; i < added.length; i++) {
-          var toast = findToast(added[i]);
-          if (toast) dismissToast(toast);
-        }
-      }
-    } catch (e) {}
+      if (toasterObserver) toasterObserver.disconnect();
+      toasterObserver = new MutationObserver(function (records) {
+        try {
+          for (var r = 0; r < records.length; r++) {
+            var added = records[r].addedNodes || [];
+            for (var i = 0; i < added.length; i++) {
+              var node = added[i];
+              if (!node || node.nodeType !== 1) continue;
+              if (node.matches && node.matches(TOAST_SELECTOR)) {
+                dismissToast(node);
+              } else if (node.querySelector) {
+                var toast = node.querySelector(TOAST_SELECTOR);
+                if (toast) dismissToast(toast);
+              }
+            }
+          }
+        } catch (e) {}
+      });
+      toasterObserver.observe(toaster, { childList: true });
+      dismissInside(toaster);
+      return true;
+    } catch (e) {
+      return false;
+    }
   }
 
   function start() {
-    dismissExisting();
-    if (typeof MutationObserver !== 'function' || !document.body) return;
+    ensureStyle();
+    if (!document.body || typeof MutationObserver !== 'function') return;
+    var existing = findToaster();
+    if (existing && attachToaster(existing)) return;
     try {
-      var observer = new MutationObserver(handleMutations);
-      observer.observe(document.body, { childList: true, subtree: true });
+      bodyObserver = new MutationObserver(function () {
+        var toaster = findToaster();
+        if (toaster && attachToaster(toaster)) {
+          try { bodyObserver.disconnect(); } catch (e) {}
+          bodyObserver = null;
+        }
+      });
+      bodyObserver.observe(document.body, { childList: true });
     } catch (e) {}
   }
 
@@ -905,10 +957,6 @@ ${basePathGuardScript(basePath)}
 })();
 """.trimIndent()
 
-    /**
-     * Adds or removes the app's bold-text style for the Open WebUI page. Used both at document
-     * start (when the setting is enabled) and for live toggling from Settings.
-     */
     fun boldTextStyleScript(basePath: String = "/", enabled: Boolean = true): String {
         val enabledLiteral = if (enabled) "true" else "false"
         return """
