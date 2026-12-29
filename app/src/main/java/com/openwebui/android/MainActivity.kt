@@ -6,7 +6,10 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
+import android.view.MotionEvent
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebViewDatabase
@@ -62,6 +65,11 @@ private const val STATE_HANDLED_INTENT = "com.openwebui.android.state.HANDLED_IN
 private const val UI_PREFS = "openwebui_ui"
 private const val KEY_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
 private const val KEY_SESSION_CLEANUP_PENDING = "session_cleanup_pending"
+private const val REFRESH_RATE_BOOST_MILLIS = 2_000L
+
+/** Preferred refresh rate for the touch window; high-refresh displays get their max mode. */
+internal fun preferredRefreshRate(maxSupportedRefreshRate: Float, boost: Boolean): Float =
+    if (boost && maxSupportedRefreshRate > 60f) maxSupportedRefreshRate else 0f
 
 class MainActivity : ComponentActivity() {
     private lateinit var appController: AppController
@@ -75,6 +83,11 @@ class MainActivity : ComponentActivity() {
     private val webActionQueue by lazy {
         DeferredWebActions { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
     }
+
+    private val refreshRateHandler = Handler(Looper.getMainLooper())
+    private val resetRefreshRateRunnable = Runnable { setRefreshRateBoost(false) }
+    private var maxSupportedRefreshRate = 0f
+    private var refreshRateBoostActive = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -155,6 +168,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        initRefreshRateBoost()
         val graph = (application as OpenWebUiApp).graph
         appController = AppController(
             settingsStore = graph.settingsStore,
@@ -281,6 +295,8 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onPause(owner: LifecycleOwner) {
+                refreshRateHandler.removeCallbacks(resetRefreshRateRunnable)
+                setRefreshRateBoost(false)
                 webController?.onPause()
             }
         })
@@ -322,6 +338,50 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
+        if (ev != null) handleRefreshRateTouch(ev)
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun initRefreshRateBoost() {
+        maxSupportedRefreshRate = try {
+            @Suppress("DEPRECATION")
+            val modes = windowManager.defaultDisplay.supportedModes
+            modes?.maxOfOrNull { it.refreshRate } ?: 0f
+        } catch (_: Throwable) {
+            0f
+        }
+    }
+
+    private fun handleRefreshRateTouch(event: MotionEvent) {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                refreshRateHandler.removeCallbacks(resetRefreshRateRunnable)
+                setRefreshRateBoost(true)
+            }
+
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                refreshRateHandler.removeCallbacks(resetRefreshRateRunnable)
+                refreshRateHandler.postDelayed(resetRefreshRateRunnable, REFRESH_RATE_BOOST_MILLIS)
+            }
+        }
+    }
+
+    private fun setRefreshRateBoost(enabled: Boolean) {
+        if (enabled == refreshRateBoostActive) return
+        val preferred = preferredRefreshRate(maxSupportedRefreshRate, enabled)
+        if (enabled && preferred <= 0f) return
+        try {
+            val attrs = window.attributes
+            if (attrs.preferredRefreshRate != preferred) {
+                attrs.preferredRefreshRate = preferred
+                window.attributes = attrs
+            }
+            refreshRateBoostActive = enabled
+        } catch (_: Throwable) {
+        }
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
@@ -333,6 +393,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        refreshRateHandler.removeCallbacks(resetRefreshRateRunnable)
+        setRefreshRateBoost(false)
         webController?.destroy()
         webController = null
         super.onDestroy()

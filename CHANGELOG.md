@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.8
+
+- Added touch-window high-refresh-rate boost: on displays above 60 Hz, the app requests
+  the display's maximum supported refresh rate while the user is touching/scrolling and
+  resets after two seconds idle or when backgrounded. This keeps WebView CSS animations
+  such as sidebar open/close smooth on high-refresh devices (e.g. Pixel 10 Pro XL).
+
 ## 1.6.7
 
 - Reduced remaining UI animation stutter by limiting Android App Settings menu

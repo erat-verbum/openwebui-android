@@ -53,7 +53,7 @@
 - **N2 — Battery.** Background work runs only while replies are pending and notifications are allowed. The WebView pauses while backgrounded.
 - **N3 — Reachability.** Buttons and touch targets follow standard Android accessibility expectations (labels for screen readers, comfortable touch sizes).
 - **N4 — Server untouched.** Work with a stock Open WebUI v0.14.x server; no plugins, webhooks, or configuration changes.
-- **N5 — Responsiveness.** The wrapped Open WebUI interface stays responsive: app-injected page hooks must not run page-wide DOM observers on every UI update.
+- **N5 — Responsiveness.** The wrapped Open WebUI interface stays responsive: app-injected page hooks must not run page-wide DOM observers on every UI update, and touch-driven animations use a high-refresh display's maximum refresh rate while the user is interacting.
 
 ## Out of scope for v1
 
