@@ -981,10 +981,11 @@ ${basePathGuardScript(basePath)}
 """.trimIndent()
 
     /**
-     * Small render-performance stylesheet for WebView. Disables the composer's translucent
-     * backdrop blur (which forces an extra full-screen blur render pass on every compositor
-     * frame, including unrelated sidebar/profile animations) and keeps the profile dropdown
-     * promoted to its own layer while it animates.
+     * Small render-performance stylesheet and event hook for WebView. Disables the composer's
+     * translucent backdrop blur (which forces an extra full-screen blur render pass on every
+     * compositor frame), promotes the profile dropdown to its own layer, and turns its dismissal
+     * into a compositor CSS transition (Svelte's default JS-driven outro can look like an
+     * instant pop under WebView's synchronous compositor). No DOM observers are used.
      */
     fun renderPerformanceStyleHook(basePath: String = "/"): String = """
 (function () {
@@ -992,6 +993,7 @@ ${basePathGuardScript(basePath)}
   if (window.__owuiRenderPerformanceStyleInstalled) return;
   window.__owuiRenderPerformanceStyleInstalled = true;
   var STYLE_ID = 'owui-android-render-performance';
+  var CLOSING_ATTR = 'data-owui-android-closing';
   function apply() {
     try {
       if (document.getElementById(STYLE_ID)) return;
@@ -999,12 +1001,73 @@ ${basePathGuardScript(basePath)}
       style.id = STYLE_ID;
       style.textContent =
         '#message-input-container,[data-composer-id]{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;}' +
-        '[data-dropdown]{will-change:transform,opacity;}';
+        '[data-dropdown]{will-change:transform,opacity;}' +
+        '[data-dropdown][' + CLOSING_ATTR + ']{' +
+          'opacity:0 !important;' +
+          'transform:translate3d(0,-8px,0) scale(0.95) !important;' +
+          'transition:transform 180ms cubic-bezier(0.33,1,0.68,1),opacity 180ms cubic-bezier(0.33,1,0.68,1) !important;' +
+          'pointer-events:none !important;' +
+        '}';
       var parent = document.head || document.documentElement || document.body;
       if (parent) parent.appendChild(style);
       else document.addEventListener('DOMContentLoaded', apply, { once: true });
     } catch (e) {}
   }
+  function markDropdownsClosing(event) {
+    try {
+      var target = event && event.target;
+      if (target && target.nodeType === 3) target = target.parentNode;
+      if (!target) return;
+      var dropdowns = document.querySelectorAll('[data-dropdown]');
+      if (!dropdowns || !dropdowns.length) return;
+      for (var i = 0; i < dropdowns.length; i++) {
+        if (dropdowns[i].contains && dropdowns[i].contains(target)) return;
+      }
+      if (target.closest) {
+        var portaled = target.closest('[role="menu"], [role="listbox"], [aria-modal="true"], [data-dropdown]');
+        if (portaled) return;
+      }
+      for (var j = 0; j < dropdowns.length; j++) {
+        try { dropdowns[j].setAttribute(CLOSING_ATTR, 'true'); } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  function markAllDropdownsClosing() {
+    try {
+      var dropdowns = document.querySelectorAll('[data-dropdown]');
+      for (var i = 0; i < dropdowns.length; i++) {
+        try { dropdowns[i].setAttribute(CLOSING_ATTR, 'true'); } catch (e) {}
+      }
+    } catch (e) {}
+  }
+  try {
+    if (typeof Element !== 'undefined' && Element.prototype &&
+        typeof Element.prototype.animate === 'function') {
+      var originalAnimate = Element.prototype.animate;
+      Element.prototype.animate = function (keyframes, options) {
+        try {
+          if (this && this.nodeType === 1 && this.hasAttribute &&
+              this.hasAttribute(CLOSING_ATTR)) {
+            var duration = options && typeof options.duration === 'number' ? options.duration : 0;
+            var dummy = document.createElement('div');
+            var animation = originalAnimate.call(
+              dummy, [{ opacity: '1' }], { duration: duration, fill: 'forwards' });
+            try {
+              animation.addEventListener('finish', function () {
+                try { dummy.remove(); } catch (e) {}
+              });
+            } catch (e) {}
+            return animation;
+          }
+        } catch (e) {}
+        return originalAnimate.apply(this, arguments);
+      };
+    }
+    window.addEventListener('click', markDropdownsClosing, true);
+    window.addEventListener('keydown', function (event) {
+      if (event && event.key === 'Escape') markAllDropdownsClosing();
+    }, true);
+  } catch (e) {}
   apply();
 })();
 """.trimIndent()

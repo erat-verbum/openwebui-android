@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.11
+
+- Made the profile popup fade away smoothly in WebView: its dismissal now uses a compositor
+  CSS transition (180 ms opacity/translate/scale) instead of Svelte's WAAPI outro, which could
+  appear as an instant pop under WebView's synchronous compositor. Svelte still removes the
+  popup after its normal outro duration.
+
 ## 1.6.10
 
 - Reduced per-frame WebView compositing cost during sidebar/profile animations: the injected
