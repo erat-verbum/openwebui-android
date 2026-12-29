@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.6.7
+
+- Reduced remaining UI animation stutter by limiting Android App Settings menu
+  retries to clicks/keyboard activation of the profile-menu trigger. Other taps,
+  including opening/closing the sidebar, now do no injected DOM scanning.
+
 ## 1.6.6
 
 - Improved Open WebUI UI responsiveness by removing page-wide DOM mutation observers from the

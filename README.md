@@ -32,7 +32,7 @@ Download the signed APK from the **Releases** page and install it on your device
 (allow installation from your browser or file manager), or install over ADB:
 
 ```bash
-adb install -r openwebui-android-1.6.6.apk
+adb install -r openwebui-android-1.6.7.apk
 ```
 
 ## Use

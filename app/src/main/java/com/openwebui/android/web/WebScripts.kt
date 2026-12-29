@@ -743,6 +743,23 @@ ${basePathGuardScript(basePath)}
     return null;
   }
 
+  function isProfileMenuTrigger(event) {
+    try {
+      var target = event && event.target;
+      if (target && target.nodeType === 3) target = target.parentNode;
+      var button = target && target.closest ? target.closest('button') : null;
+      if (!button || !button.querySelectorAll) return false;
+      var images = button.querySelectorAll('img');
+      for (var i = 0; i < images.length; i++) {
+        var src = String(images[i].getAttribute('src') || '');
+        if (src.indexOf('/profile/image') !== -1) return true;
+      }
+      return false;
+    } catch (e) {
+      return false;
+    }
+  }
+
   function openAppSettings(event) {
     try {
       if (event) {
@@ -839,11 +856,17 @@ ${basePathGuardScript(basePath)}
     } else {
       ensureMenuItem();
     }
-    document.addEventListener('click', scheduleEnsure, true);
+    document.addEventListener('click', function (event) {
+      if (isProfileMenuTrigger(event)) scheduleEnsure();
+    }, true);
     document.addEventListener('keydown', function (event) {
       if (!event) return;
       var key = event.key;
-      if (key === 'Enter' || key === ' ' || key === 'ArrowDown') scheduleEnsure();
+      if (key !== 'Enter' && key !== ' ' && key !== 'ArrowDown') return;
+      if (isProfileMenuTrigger(event) ||
+          isProfileMenuTrigger({ target: document.activeElement })) {
+        scheduleEnsure();
+      }
     }, true);
   } catch (e) {
     try { ensureMenuItem(); } catch (e2) {}

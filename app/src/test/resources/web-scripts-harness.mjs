@@ -71,6 +71,14 @@ class FakeElement {
   }
   querySelector(selector) { return queryAll(this, selector)[0] || null; }
   querySelectorAll(selector) { return queryAll(this, selector); }
+  closest(selector) {
+    let current = this;
+    while (current) {
+      if (current.tagName && matches(current, selector)) return current;
+      current = current.parentNode;
+    }
+    return null;
+  }
 }
 
 function descendants(root) {
@@ -96,6 +104,7 @@ function hasAncestorClass(node, className) {
 
 function matches(node, selector) {
   const s = selector.trim();
+  if (/^[a-zA-Z]+$/.test(s)) return node.tagName === s.toUpperCase();
   if (s === 'div.truncate') {
     return node.tagName === 'DIV' && (node.className || '').split(/\s+/).includes('truncate');
   }
@@ -117,6 +126,7 @@ function makeMenuDom() {
   const body = new FakeElement('BODY');
   const menu = new FakeElement('DIV', { class: 'app-dropdown-menu' });
   const profile = new FakeElement('BUTTON', { role: 'menuitem', type: 'button' });
+  profile.appendChild(new FakeElement('IMG', { src: '/api/v1/users/user-1/profile/image' }));
   profile.appendChild(new FakeElement('DIV', { class: 'self-center' }, 'L'));
   profile.appendChild(new FakeElement('DIV', { class: 'self-center truncate' }, 'Laurent'));
   const settings = new FakeElement('BUTTON', { role: 'menuitem', type: 'button' });
@@ -132,7 +142,7 @@ function makeMenuDom() {
   menu.appendChild(settings);
   menu.appendChild(signOut);
   body.appendChild(menu);
-  return { body, menu, settings };
+  return { body, menu, profile, settings };
 }
 
 function runScript(code, pathname) {
@@ -166,6 +176,7 @@ function runScript(code, pathname) {
     addEventListener(type, fn) { (this.listeners[type] ||= []).push(fn); },
     querySelectorAll(selector) { return queryAll(dom.body, selector); },
     querySelector(selector) { return queryAll(dom.body, selector)[0] || null; },
+    createElement(tag) { return new FakeElement(tag); },
   };
   const sandbox = {
     document,
@@ -202,13 +213,23 @@ function assertHookBehavior(env) {
   assert.match(item.firstElementChild.innerHTML, /<svg/);
   assert.equal(item.children.length, 2, 'hotkey hint should be removed');
 
-  // Click/keyboard events trigger retries; they must not duplicate the item.
+  // Profile-menu trigger clicks schedule retries; they must not duplicate the item.
   function dispatchDocument(type, event = {}) {
     for (const fn of env.document.listeners[type] || []) fn(event);
   }
-  dispatchDocument('click', { target: env.settings });
+  const profileTrigger = env.profile.querySelector('img');
+  dispatchDocument('click', { target: profileTrigger });
   items = env.querySelectorAll(injectedSelector);
   assert.equal(items.length, 1, 'menu retries must not duplicate the item');
+
+  // Other clicks (for example the sidebar toggle) must not schedule DOM scans/insertion.
+  env.body.removeChild(env.menu);
+  const unrelatedClick = env.document.createElement('button');
+  env.body.appendChild(unrelatedClick);
+  dispatchDocument('click', { target: unrelatedClick });
+  assert.equal(env.querySelectorAll(injectedSelector).length, 0, 'non-profile clicks must not inject/scan');
+  env.body.removeChild(unrelatedClick);
+  env.body.appendChild(env.menu);
 
   // Clicking closes the popup with Escape and navigates to the internal settings deep link.
   let prevented = false;
@@ -223,13 +244,14 @@ function assertHookBehavior(env) {
   assert.equal(env.location.href, 'openwebui-android://settings');
   assert.ok(env.dispatchedEvents.some((e) => e.type === 'keydown' && e.key === 'Escape'));
 
-  // Reopening the profile menu produces a new DOM; the click retry re-inserts before Settings.
+  // Reopening the profile menu produces a new DOM; the profile-trigger click re-inserts before Settings.
   env.body.removeChild(env.menu);
   const reopened = makeMenuDom();
   env.body.appendChild(reopened.menu);
   env.settings = reopened.settings;
   env.menu = reopened.menu;
-  dispatchDocument('click', { target: reopened.settings });
+  env.profile = reopened.profile;
+  dispatchDocument('click', { target: reopened.profile.querySelector('img') });
   items = env.querySelectorAll(injectedSelector);
   assert.equal(items.length, 1, 'reopened menu must get exactly one injected item');
   assert.equal(items[0].nextElementSibling, reopened.settings);
