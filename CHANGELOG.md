@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.6.9
+
+- Replaced the per-touch window refresh-rate toggle with a per-View frame-rate request on the
+  WebView (Android 15+ adaptive refresh-rate API), falling back to one static window
+  `preferredRefreshRate` on older builds. This removes the window relayout and display-mode
+  transition that jolted the start of sidebar/profile-menu dismissal animations, and lets WebView
+  animations vote for the display's maximum refresh rate whenever they draw.
+
 ## 1.6.8
 
 - Added touch-window high-refresh-rate boost: on displays above 60 Hz, the app requests

@@ -6,10 +6,8 @@ import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.provider.Settings
-import android.view.MotionEvent
+import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebStorage
 import android.webkit.WebViewDatabase
@@ -65,11 +63,33 @@ private const val STATE_HANDLED_INTENT = "com.openwebui.android.state.HANDLED_IN
 private const val UI_PREFS = "openwebui_ui"
 private const val KEY_NOTIFICATION_PERMISSION_ASKED = "notification_permission_asked"
 private const val KEY_SESSION_CLEANUP_PENDING = "session_cleanup_pending"
-private const val REFRESH_RATE_BOOST_MILLIS = 2_000L
+// Display modes report nominal 60 Hz as 59.94 or 60.000004; real high-refresh modes are 90+.
+private const val HIGH_REFRESH_RATE_MIN_HZ = 61f
 
-/** Preferred refresh rate for the touch window; high-refresh displays get their max mode. */
-internal fun preferredRefreshRate(maxSupportedRefreshRate: Float, boost: Boolean): Float =
-    if (boost && maxSupportedRefreshRate > 60f) maxSupportedRefreshRate else 0f
+/** Window refresh rate used when the per-View frame-rate API is unavailable. */
+internal fun fallbackRefreshRate(maxSupportedRefreshRate: Float): Float =
+    if (maxSupportedRefreshRate > HIGH_REFRESH_RATE_MIN_HZ) maxSupportedRefreshRate else 0f
+
+/**
+ * Asks a View to vote for [maxRefreshRate] whenever it draws (Android 15+ adaptive refresh rate).
+ * Kept reflective so compileSdk can stay at 34. Returns true only when the platform accepted the
+ * value, so callers can fall back to the window refresh-rate preference on older builds.
+ */
+internal fun requestMaxFrameRate(
+    view: View,
+    maxRefreshRate: Float,
+    apiLevel: Int = Build.VERSION.SDK_INT,
+): Boolean {
+    if (apiLevel < 35 || maxRefreshRate <= HIGH_REFRESH_RATE_MIN_HZ) return false
+    return try {
+        view.javaClass.getMethod("setRequestedFrameRate", Float::class.javaPrimitiveType)
+            .invoke(view, maxRefreshRate)
+        val requested = view.javaClass.getMethod("getRequestedFrameRate").invoke(view) as? Float
+        requested != null && requested > HIGH_REFRESH_RATE_MIN_HZ
+    } catch (_: Throwable) {
+        false
+    }
+}
 
 class MainActivity : ComponentActivity() {
     private lateinit var appController: AppController
@@ -84,10 +104,7 @@ class MainActivity : ComponentActivity() {
         DeferredWebActions { lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED) }
     }
 
-    private val refreshRateHandler = Handler(Looper.getMainLooper())
-    private val resetRefreshRateRunnable = Runnable { setRefreshRateBoost(false) }
     private var maxSupportedRefreshRate = 0f
-    private var refreshRateBoostActive = false
 
     private val notificationPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission(),
@@ -146,7 +163,7 @@ class MainActivity : ComponentActivity() {
         val graph = (application as OpenWebUiApp).graph
         webServerUrl = serverUrl
         webServerWebOnly = webOnly
-        webController = ChatWebViewController(
+        val controller = ChatWebViewController(
             activity = this@MainActivity,
             serverUrl = serverUrl,
             tokenProvider = graph.tokenProvider,
@@ -164,6 +181,10 @@ class MainActivity : ComponentActivity() {
             enableNativeBridge = !webOnly,
             boldTextEnabled = if (::appController.isInitialized) appController.boldTextEnabled else false,
         )
+        webController = controller
+        if (!requestMaxFrameRate(controller.webView, maxSupportedRefreshRate)) {
+            applyWindowRefreshRate()
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -295,8 +316,6 @@ class MainActivity : ComponentActivity() {
             }
 
             override fun onPause(owner: LifecycleOwner) {
-                refreshRateHandler.removeCallbacks(resetRefreshRateRunnable)
-                setRefreshRateBoost(false)
                 webController?.onPause()
             }
         })
@@ -338,11 +357,6 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    override fun dispatchTouchEvent(ev: MotionEvent?): Boolean {
-        if (ev != null) handleRefreshRateTouch(ev)
-        return super.dispatchTouchEvent(ev)
-    }
-
     private fun initRefreshRateBoost() {
         maxSupportedRefreshRate = try {
             @Suppress("DEPRECATION")
@@ -353,31 +367,15 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun handleRefreshRateTouch(event: MotionEvent) {
-        when (event.actionMasked) {
-            MotionEvent.ACTION_DOWN -> {
-                refreshRateHandler.removeCallbacks(resetRefreshRateRunnable)
-                setRefreshRateBoost(true)
-            }
-
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                refreshRateHandler.removeCallbacks(resetRefreshRateRunnable)
-                refreshRateHandler.postDelayed(resetRefreshRateRunnable, REFRESH_RATE_BOOST_MILLIS)
-            }
-        }
-    }
-
-    private fun setRefreshRateBoost(enabled: Boolean) {
-        if (enabled == refreshRateBoostActive) return
-        val preferred = preferredRefreshRate(maxSupportedRefreshRate, enabled)
-        if (enabled && preferred <= 0f) return
+    private fun applyWindowRefreshRate() {
+        val preferred = fallbackRefreshRate(maxSupportedRefreshRate)
+        if (preferred <= 0f) return
         try {
             val attrs = window.attributes
             if (attrs.preferredRefreshRate != preferred) {
                 attrs.preferredRefreshRate = preferred
                 window.attributes = attrs
             }
-            refreshRateBoostActive = enabled
         } catch (_: Throwable) {
         }
     }
@@ -393,8 +391,6 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        refreshRateHandler.removeCallbacks(resetRefreshRateRunnable)
-        setRefreshRateBoost(false)
         webController?.destroy()
         webController = null
         super.onDestroy()
