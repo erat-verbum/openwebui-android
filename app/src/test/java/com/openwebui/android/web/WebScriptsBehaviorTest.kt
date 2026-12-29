@@ -146,6 +146,41 @@ class WebScriptsBehaviorTest {
     }
 
     @Test
+    fun renderPerformanceStyleInjectsScopedStylesWithoutObservers() {
+        assumeTrue("Node.js is not available; skipping JS behavior test", isNodeAvailable())
+
+        val dir = Files.createTempDirectory("owui-render-performance").toFile()
+        try {
+            val root = File(dir, "root.js").apply {
+                writeText(WebScripts.renderPerformanceStyleHook("/"))
+            }
+            val subpath = File(dir, "subpath.js").apply {
+                writeText(WebScripts.renderPerformanceStyleHook("/owui/"))
+            }
+            val harness = File(dir, "render-performance-harness.mjs").apply {
+                val input = harnessStream("render-performance-harness.mjs")
+                    ?: error("Missing render-performance-harness.mjs test resource")
+                input.use { source -> outputStream().use { source.copyTo(it) } }
+            }
+
+            val process = ProcessBuilder(
+                "node",
+                harness.absolutePath,
+                root.absolutePath,
+                subpath.absolutePath,
+            ).redirectErrorStream(true).start()
+            val output = process.inputStream.bufferedReader().use { it.readText() }
+            val finished = process.waitFor(20, TimeUnit.SECONDS)
+            if (!finished) process.destroyForcibly()
+            assertTrue("Node render-performance test timed out:\n$output", finished)
+            assertEquals("Node render-performance test failed:\n$output", 0, process.exitValue())
+            assertTrue(output.contains("ALL OK"))
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    @Test
     fun boldTextStyleScriptAppliesScopesAndRemovesStyle() {
         assumeTrue("Node.js is not available; skipping JS behavior test", isNodeAvailable())
 

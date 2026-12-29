@@ -980,6 +980,35 @@ ${basePathGuardScript(basePath)}
 })();
 """.trimIndent()
 
+    /**
+     * Small render-performance stylesheet for WebView. Disables the composer's translucent
+     * backdrop blur (which forces an extra full-screen blur render pass on every compositor
+     * frame, including unrelated sidebar/profile animations) and keeps the profile dropdown
+     * promoted to its own layer while it animates.
+     */
+    fun renderPerformanceStyleHook(basePath: String = "/"): String = """
+(function () {
+${basePathGuardScript(basePath)}
+  if (window.__owuiRenderPerformanceStyleInstalled) return;
+  window.__owuiRenderPerformanceStyleInstalled = true;
+  var STYLE_ID = 'owui-android-render-performance';
+  function apply() {
+    try {
+      if (document.getElementById(STYLE_ID)) return;
+      var style = document.createElement('style');
+      style.id = STYLE_ID;
+      style.textContent =
+        '#message-input-container,[data-composer-id]{backdrop-filter:none !important;-webkit-backdrop-filter:none !important;}' +
+        '[data-dropdown]{will-change:transform,opacity;}';
+      var parent = document.head || document.documentElement || document.body;
+      if (parent) parent.appendChild(style);
+      else document.addEventListener('DOMContentLoaded', apply, { once: true });
+    } catch (e) {}
+  }
+  apply();
+})();
+""".trimIndent()
+
     fun boldTextStyleScript(basePath: String = "/", enabled: Boolean = true): String {
         val enabledLiteral = if (enabled) "true" else "false"
         return """
@@ -1033,6 +1062,7 @@ ${basePathGuardScript(basePath)}
             add(notificationToastSuppressionHook(basePath))
         }
         add(appSettingsMenuHook(basePath))
+        add(renderPerformanceStyleHook(basePath))
     }.joinToString("\n")
 
     /**

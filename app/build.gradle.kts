@@ -36,8 +36,8 @@ android {
         applicationId = "com.openwebui.android"
         minSdk = 29
         targetSdk = 34
-        versionCode = 24
-        versionName = "1.6.9"
+        versionCode = 25
+        versionName = "1.6.10"
     }
 
     signingConfigs {

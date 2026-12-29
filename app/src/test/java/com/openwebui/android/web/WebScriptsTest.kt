@@ -79,20 +79,39 @@ class WebScriptsTest {
         assertTrue(script.contains("__owuiDownloadHookInstalled"))
         assertTrue(script.contains("__owuiNotificationToastSuppressionInstalled"))
         assertTrue(script.contains("__owuiAndroidSettingsMenuInstalled"))
+        assertTrue(script.contains("__owuiRenderPerformanceStyleInstalled"))
         assertTrue(script.indexOf("__owuiTetherShimInstalled") < script.indexOf("__owuiReplyHookInstalled"))
         assertTrue(script.indexOf("__owuiReplyHookInstalled") < script.indexOf("__owuiDownloadHookInstalled"))
         assertTrue(script.indexOf("__owuiDownloadHookInstalled") < script.indexOf("__owuiNotificationToastSuppressionInstalled"))
         assertTrue(script.indexOf("__owuiNotificationToastSuppressionInstalled") < script.indexOf("__owuiAndroidSettingsMenuInstalled"))
+        assertTrue(script.indexOf("__owuiAndroidSettingsMenuInstalled") < script.indexOf("__owuiRenderPerformanceStyleInstalled"))
     }
 
     @Test
-    fun documentStartScriptCanInstallOnlyAndroidSettingsMenuHook() {
+    fun documentStartScriptWebOnlyKeepsNonNativeHooks() {
         val script = WebScripts.documentStartScript(includeNativeBridgeScripts = false)
         assertTrue(script.contains("__owuiAndroidSettingsMenuInstalled"))
+        assertTrue(script.contains("__owuiRenderPerformanceStyleInstalled"))
         assertFalse(script.contains("__owuiTetherShimInstalled"))
         assertFalse(script.contains("__owuiReplyHookInstalled"))
         assertFalse(script.contains("__owuiDownloadHookInstalled"))
         assertFalse(script.contains("__owuiNotificationToastSuppressionInstalled"))
+    }
+
+    @Test
+    fun renderPerformanceStyleHookDisablesComposerBlurAndPromotesDropdown() {
+        val script = WebScripts.renderPerformanceStyleHook("/owui/")
+        assertTrue(script.contains("""var __OWUI_BASE_PATH = "/owui/";"""))
+        assertTrue(script.contains("if (!__owuiIsUnderBasePath()) return;"))
+        assertTrue(script.contains("__owuiRenderPerformanceStyleInstalled"))
+        assertTrue(script.contains("owui-android-render-performance"))
+        assertTrue(script.contains("#message-input-container"))
+        assertTrue(script.contains("[data-composer-id]"))
+        assertTrue(script.contains("backdrop-filter:none !important"))
+        assertTrue(script.contains("[data-dropdown]"))
+        assertTrue(script.contains("will-change:transform,opacity"))
+        assertFalse(script.contains("MutationObserver"))
+        assertFalse(script.contains("__owuiNative"))
     }
 
     @Test
@@ -132,10 +151,10 @@ class WebScriptsTest {
     @Test
     fun documentStartScriptPassesBasePathToAllHooks() {
         val script = WebScripts.documentStartScript("/owui/")
-        assertEquals(5, Regex("""var __OWUI_BASE_PATH = "/owui/";""").findAll(script).count())
+        assertEquals(6, Regex("""var __OWUI_BASE_PATH = "/owui/";""").findAll(script).count())
 
         val rootScript = WebScripts.documentStartScript()
-        assertEquals(5, Regex("""var __OWUI_BASE_PATH = "/";""").findAll(rootScript).count())
+        assertEquals(6, Regex("""var __OWUI_BASE_PATH = "/";""").findAll(rootScript).count())
 
         assertEquals("/", WebScripts.normalizeScriptBasePath(""))
         assertEquals("/", WebScripts.normalizeScriptBasePath(null))

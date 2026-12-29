@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.6.10
+
+- Reduced per-frame WebView compositing cost during sidebar/profile animations: the injected
+  render-performance stylesheet removes the chat composer's `backdrop-filter` blur (which forced
+  an extra full-frame blur render pass every frame) and keeps the profile dropdown on its own
+  composited layer.
+
 ## 1.6.9
 
 - Replaced the per-touch window refresh-rate toggle with a per-View frame-rate request on the
