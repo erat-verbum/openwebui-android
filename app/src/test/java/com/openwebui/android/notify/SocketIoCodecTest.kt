@@ -125,12 +125,21 @@ class SocketIoCodecTest {
     }
 
     @Test
-    fun prefersContentOverOutput() {
+    fun prefersFinalOutputMessageOverJoinedContentAndIntermediateMessages() {
         val frame = eventFrame(
-            """{"chat_id":"chat-1","data":{"type":"chat:completion","data":{"done":true,"content":"From content","output":["From output"]}}}""",
+            """{"chat_id":"chat-1","data":{"type":"chat:completion","data":{"done":true,"content":"Let me check that for you.\nThe final answer is 42.","output":[{"type":"message","role":"assistant","content":[{"type":"output_text","text":"Let me check that for you."}]},{"type":"function_call","id":"call-1","name":"get_current_timestamp","arguments":"{}"},{"type":"function_call_output","call_id":"call-1","output":[{"type":"input_text","text":"raw tool result"}]},{"type":"message","role":"assistant","content":[{"type":"output_text","text":"The final answer is 42."}]}]}}}""",
         )
 
-        assertEquals("From content", SocketIoCodec.parseEvent(frame)?.replyText)
+        assertEquals("The final answer is 42.", SocketIoCodec.parseEvent(frame)?.replyText)
+    }
+
+    @Test
+    fun fillsContentWhenOutputHasNoAnswerText() {
+        val frame = eventFrame(
+            """{"chat_id":"chat-1","data":{"type":"chat:completion","data":{"done":true,"content":"Fallback content","output":[{"type":"reasoning","content":[{"type":"output_text","text":"Hidden"}]}]}}}""",
+        )
+
+        assertEquals("Fallback content", SocketIoCodec.parseEvent(frame)?.replyText)
     }
 
     @Test

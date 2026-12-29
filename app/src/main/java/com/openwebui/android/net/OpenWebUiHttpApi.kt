@@ -183,8 +183,9 @@ open class OpenWebUiHttpApi(
             chatId = root.stringOrNull("id")?.takeIf { it.isNotBlank() } ?: chatId,
             title = root.stringOrNull("title").orEmpty(),
             isRunning = isRunning,
-            lastAssistantText = lastAssistant?.let { messageContent(it.obj["content"]) }
-                ?.takeIf { it.isNotBlank() },
+            lastAssistantText = lastAssistant?.let {
+                extractChatOutputText(it.obj["output"]) ?: messageContent(it.obj["content"])
+            }?.takeIf { it.isNotBlank() },
             lastAssistantError = lastAssistant?.let { errorText(it.obj["error"]) }
                 ?.takeIf { it.isNotBlank() },
             lastAssistantMessageId = lastAssistant?.id,

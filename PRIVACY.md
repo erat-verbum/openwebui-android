@@ -37,6 +37,8 @@ content and other-origin requests are blocked.
   asks at the time notifications are first needed).
 - **Camera / microphone** — only when you choose to take a photo or use voice input
   inside the Open WebUI web UI.
+- **Modify audio settings** — normal Android permission required by the WebView to select
+  the microphone for voice input; it does not prompt or change your audio settings.
 - **Foreground service (data sync)** — run the reply watcher while a reply is pending
   and show the required "Waiting for reply" notice.
 

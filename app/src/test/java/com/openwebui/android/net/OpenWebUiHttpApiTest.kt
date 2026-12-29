@@ -499,6 +499,43 @@ class OpenWebUiHttpApiTest {
     }
 
     @Test
+    fun getChatUsesFinalOutputMessageOverIntermediateMessageInLegacyContent() = runBlocking {
+        server.enqueue(
+            MockResponse().setBody(
+                """
+                {
+                  "id": "chat-tool",
+                  "title": "Tool reply",
+                  "chat": {
+                    "history": {
+                      "currentId": "a1",
+                      "messages": {
+                        "a1": {
+                          "id": "a1",
+                          "role": "assistant",
+                          "done": true,
+                          "content": "Let me look that up.\nThe final answer is 42.",
+                          "output": [
+                            {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "Let me look that up."}]},
+                            {"type": "function_call", "id": "call-1", "name": "search", "arguments": "{}"},
+                            {"type": "function_call_output", "call_id": "call-1", "output": [{"type": "input_text", "text": "raw result"}]},
+                            {"type": "message", "role": "assistant", "content": [{"type": "output_text", "text": "The final answer is 42."}]}
+                          ]
+                        }
+                      }
+                    }
+                  }
+                }
+                """.trimIndent(),
+            ),
+        )
+
+        val snapshot = api.getChat("token", "chat-tool")
+        assertFalse(snapshot.isRunning)
+        assertEquals("The final answer is 42.", snapshot.lastAssistantText)
+    }
+
+    @Test
     fun getConfigTreatsAnonymousResponseShapeAsUnauthorized() = runBlocking {
         server.enqueue(
             MockResponse().setBody(

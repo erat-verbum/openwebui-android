@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.6.5
+
+- Fixed dictation/voice input failing after microphone permission was allowed. Added the
+  normal Android `MODIFY_AUDIO_SETTINGS` permission that Chromium WebView requires alongside
+  `RECORD_AUDIO` to open a recording device; without it `getUserMedia` failed with
+  "Unable to select audio device".
+- Reply notifications now preview the final assistant answer instead of intermediate work
+  messages before tool calls. Both live completion events and fetched chat snapshots pick the
+  trailing answer message block from Open WebUI's structured output items, with legacy content
+  as a fallback.
+
 ## 1.6.4
 
 - Added Settings → **Display** → **Bold text** to render all text in Open WebUI in bold for
